@@ -81,7 +81,8 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.ids.isEmpty) return const SizedBox.shrink();
+    if (widget.ids.isEmpty || !Stores.setting.tejumShowOverview.fetch())
+      return const SizedBox.shrink();
 
     final totals = _read(ref);
     if (MediaQuery.sizeOf(context).width < 600)
@@ -145,18 +146,65 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Infrastructure',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Infrastructure health',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Text(
+                '${(totals.up / totals.count * 100).round()}% reachable',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _countTile(
+                  'Servers',
+                  totals.count,
+                  Icons.dns_outlined,
+                  Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _countTile(
+                  'Reachable',
+                  totals.up,
+                  Icons.check_circle_outline,
+                  const Color(0xFF79E5FF),
+                ),
+              ),
+              Expanded(
+                child: _countTile(
+                  'Failed',
+                  totals.failed,
+                  Icons.error_outline,
+                  const Color(0xFFFFB4AB),
+                ),
+              ),
+              Expanded(
+                child: _countTile(
+                  'Alerts',
+                  totals.warnings.length,
+                  Icons.warning_amber_rounded,
+                  const Color(0xFFFFCB77),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           Text(
-            '${totals.count} servers  •  ${totals.up} reachable',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            '${totals.sampled} sampled · ${totals.count - totals.up - totals.failed} disconnected / connecting',
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
           ),
           const SizedBox(height: 12),
           Row(
@@ -174,16 +222,105 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
               ),
             ],
           ),
-          if (totals.over != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              '${totals.over!.$1}: ${totals.over!.$2.label} ${totals.over!.$2.value}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFFFD5A0)),
+          const SizedBox(height: 8),
+          if (Stores.setting.tejumShowAlerts.fetch())
+            InkWell(
+              onTap: () => _showFleetAlerts(context, totals),
+              child: Row(
+                children: [
+                  Icon(
+                    totals.warnings.isEmpty && totals.failed == 0
+                        ? Icons.info_outline
+                        : Icons.warning_amber_rounded,
+                    color: const Color(0xFFFFD5A0),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      totals.over == null
+                          ? '${totals.failed} failed connections · View activity'
+                          : '${totals.over!.$1}: ${totals.over!.$2.label} ${totals.over!.$2.value}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFD5A0),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: Colors.white70),
+                ],
+              ),
             ),
-          ],
         ],
+      ),
+    );
+  }
+
+  Widget _countTile(String label, int value, IconData icon, Color color) =>
+      Column(
+        children: [
+          Icon(icon, size: 17, color: color),
+          Text(
+            '$value',
+            style: TextStyle(
+              color: color,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ),
+        ],
+      );
+
+  void _showFleetAlerts(BuildContext context, _Totals totals) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: .65,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text(
+                'Infrastructure activity',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                '${totals.failed} failed connections · ${totals.warnings.length} resource alerts',
+              ),
+              for (final (name, metric) in totals.warnings)
+                ListTile(
+                  leading: const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Colors.orange,
+                  ),
+                  title: Text(name),
+                  subtitle: Text(
+                    '${metric.label}: ${metric.value} · ${metric.note}',
+                  ),
+                ),
+              const Divider(),
+              const Text(
+                'Recent connections',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              for (final event in Stores.connectionStats.recent(
+                limit: 20,
+                within: _kRecentWindow,
+              ))
+                _RecentRow(said: _saidOf(event)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -600,11 +737,16 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
     var cpuSum = 0.0;
     var cpuCount = 0;
     (String, ServerMetric)? over;
+    var failed = 0;
+    var sampled = 0;
+    final warnings = <(String, ServerMetric)>[];
 
     for (final id in widget.ids) {
       final srv = ref.watch(serverProvider(id));
       if (srv.conn.index >= ServerConn.connected.index) up++;
+      if (srv.conn == ServerConn.failed) failed++;
       if (srv.conn != ServerConn.finished) continue;
+      sampled++;
 
       final ss = srv.status;
       if (ss.mem.total > 0) {
@@ -622,12 +764,10 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
 
       // The first one found, which is the first machine in the list that has
       // one: a line with room for one of them says which, not how many.
-      if (over == null) {
-        for (final m in serverCardReadings(srv).all) {
-          if (m.over) {
-            over = (srv.spi.name, m);
-            break;
-          }
+      for (final m in serverCardReadings(srv).all) {
+        if (m.over) {
+          over ??= (srv.spi.name, m);
+          warnings.add((srv.spi.name, m));
         }
       }
     }
@@ -639,6 +779,9 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
       mem: memTotal <= 0 ? null : memUsed / memTotal * 100,
       disk: diskTotal <= 0 ? null : diskUsed / diskTotal * 100,
       over: over,
+      failed: failed,
+      sampled: sampled,
+      warnings: warnings,
     );
   }
 }
@@ -689,10 +832,16 @@ class _Totals {
     required this.mem,
     required this.disk,
     required this.over,
+    required this.failed,
+    required this.sampled,
+    required this.warnings,
   });
 
   final int count;
   final int up;
+  final int failed;
+  final int sampled;
+  final List<(String, ServerMetric)> warnings;
   final double? cpu;
   final double? mem;
   final double? disk;

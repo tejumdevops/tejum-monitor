@@ -741,7 +741,8 @@ class SSHPageState extends ConsumerState<SSHPage>
         final file = File(path);
         unawaited(
           file.exists().then((found) {
-            if (found && mounted && _bgPath == path) setState(() => _bgFile = file);
+            if (found && mounted && _bgPath == path)
+              setState(() => _bgFile = file);
           }),
         );
       }
@@ -805,9 +806,10 @@ class SSHPageState extends ConsumerState<SSHPage>
           // workspace — is the app's, and the rest still reach the shell.
           shortcuts: {
             ...defaultTerminalShortcuts,
-            ...ref
-                .watch(keybindingsProvider)
-                .shortcutsFor(const [KbScope.global, KbScope.workspace]),
+            ...ref.watch(keybindingsProvider).shortcutsFor(const [
+              KbScope.global,
+              KbScope.workspace,
+            ]),
           },
           toolbarBuilder: _buildTerminalToolbar,
           onCopied: _onTerminalCopied,
@@ -889,6 +891,50 @@ class SSHPageState extends ConsumerState<SSHPage>
           onToggleZoom: _toggleTmuxZoom,
         ),
         Expanded(child: terminalContent),
+        if (isMobile &&
+            widget.args.spi != null &&
+            Stores.setting.tejumTerminalTools.fetch())
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _showAskAiPanel(),
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Ask AI'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _tejumSearchOutput,
+                    icon: const Icon(Icons.search),
+                    label: const Text('Search output'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _tejumCommandFinder,
+                    icon: const Icon(Icons.manage_search),
+                    label: const Text('Commands'),
+                  ),
+
+                  for (final command in [
+                    'free -h',
+                    'df -h',
+                    'uptime',
+                    'systemctl --failed',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ActionChip(
+                        label: Text(command),
+                        onPressed: () => _insertAiCommand(command),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
         // Under the terminal and above the keys, which are the `Scaffold`'s
         // bottom bar. With no keys under it — a desktop, or a phone with the
         // lot hidden — it keeps clear of the home indicator itself.
@@ -898,6 +944,128 @@ class SSHPageState extends ConsumerState<SSHPage>
             bottomInset: _virtKeysHeight == 0 ? _media.padding.bottom : 0,
           ),
       ],
+    );
+  }
+
+  Future<void> _tejumCommandFinder() async {
+    const catalog = <String, String>{
+      'uptime': 'System load and uptime',
+      'free -h': 'Memory and swap',
+      'df -h': 'Filesystem capacity',
+      'df -i': 'Inode usage',
+      'lsblk': 'Block devices',
+      'ip addr': 'Network interfaces',
+      'ss -tuln': 'Listening ports',
+      'systemctl --failed': 'Failed services (systemd)',
+      'journalctl -p err -n 50 --no-pager': 'Recent errors (systemd)',
+      'ps aux --sort=-%mem': 'Processes by memory (GNU/Linux)',
+      'docker ps': 'Running Docker containers',
+      'who': 'Logged-in users',
+    };
+    var query = '';
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * .48,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Find a diagnostic command',
+                      ),
+                      onChanged: (v) => update(() => query = v.toLowerCase()),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        for (final entry in catalog.entries.where(
+                          (e) => '${e.key} ${e.value}'.toLowerCase().contains(
+                            query,
+                          ),
+                        ))
+                          ListTile(
+                            title: Text(entry.key),
+                            subtitle: Text(entry.value),
+                            onTap: () => Navigator.pop(ctx, entry.key),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (selected != null && mounted) _insertAiCommand(selected);
+  }
+
+  Future<void> _tejumSearchOutput() async {
+    final lines = _sess.screenText.split('\n');
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final matches = query.isEmpty
+              ? <String>[]
+              : lines
+                    .where(
+                      (line) =>
+                          line.toLowerCase().contains(query.toLowerCase()),
+                    )
+                    .toList();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: SizedBox(
+                height: MediaQuery.sizeOf(context).height * .48,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Search recent terminal output',
+                        ),
+                        onChanged: (v) => update(() => query = v),
+                      ),
+                    ),
+                    Text('${matches.length} matching lines'),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final line in matches)
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: SelectableText(line),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -926,7 +1094,9 @@ class SSHPageState extends ConsumerState<SSHPage>
             child: Consumer(
               builder: (context, ref, child) {
                 final virtKeyState = ref.watch(virtualKeyboardProvider);
-                final virtKeyNotifier = ref.read(virtualKeyboardProvider.notifier);
+                final virtKeyNotifier = ref.read(
+                  virtualKeyboardProvider.notifier,
+                );
 
                 // Keep physical and virtual keyboard state in one notifier.
                 _terminal.inputHandler = virtKeyNotifier;

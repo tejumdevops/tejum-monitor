@@ -690,6 +690,21 @@ class SettingStore extends SqliteStore with ThemeSettings {
   );
 
   late final tejumDockLeft = propertyDefault('tejumDockLeft', false);
+  late final tejumCompactCards = propertyDefault('tejumCompactCards', true);
+  late final tejumShowOverview = propertyDefault('tejumShowOverview', true);
+  late final tejumTerminalTools = propertyDefault('tejumTerminalTools', true);
+  late final tejumCardStyle = propertyDefault('tejumCardStyle', 'solid');
+  late final tejumDense = propertyDefault('tejumDense', false);
+  late final tejumMetrics = listProperty<String>(
+    'tejumMetrics',
+    defaultValue: ['cpu', 'mem', 'disk', 'swap', 'netSpeed'],
+  );
+  late final tejumShowAlerts = propertyDefault('tejumShowAlerts', true);
+  late final tejumSavedLayouts = propertyDefault('tejumSavedLayouts', '{}');
+  late final tejumGraphStyle = propertyDefault('tejumGraphStyle', 'bar');
+  late final tejumFolderBookmarks = listProperty<String>(
+    'tejumFolderBookmarks',
+  );
 
   late final serverFuncBtns = listProperty<String>(
     'serverBtns',

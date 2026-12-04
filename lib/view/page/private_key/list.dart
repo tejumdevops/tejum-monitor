@@ -1,3 +1,5 @@
+import 'package:server_box/core/utils/app_auth.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -21,6 +23,8 @@ class PrivateKeysListPage extends ConsumerStatefulWidget {
 
 class _PrivateKeyListState extends ConsumerState<PrivateKeysListPage>
     with AfterLayoutMixin {
+  String _query = '';
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -36,14 +40,78 @@ class _PrivateKeyListState extends ConsumerState<PrivateKeysListPage>
     final privateKeyState = ref.watch(privateKeyProvider);
     final pkis = privateKeyState.keys;
 
-    if (pkis.isEmpty) {
-      return Center(child: Text(libL10n.empty));
-    }
-
-    final children = pkis.map(_buildKeyItem).toList();
+    final filtered = pkis.where(
+      (key) =>
+          key.name.toLowerCase().contains(_query) ||
+          (key.comment ?? '').toLowerCase().contains(_query) ||
+          (describeSshKey(key.key).fingerprint ?? '').toLowerCase().contains(
+            _query,
+          ),
+    );
     return PageColumns(
       bottomInset: MediaQuery.paddingOf(context).bottom + 72,
-      children: children,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'SSH Keychain',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                Text('${pkis.length} saved keys'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.key),
+                  label: const Text('Rotate SSH key'),
+                  onPressed: () async {
+                    final proceed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Safe key rotation'),
+                        content: const Text(
+                          '1. Generate a new key with a distinct name.\n2. Add its public key to the server using the existing connection.\n3. Test a separate SSH connection with the new key.\n4. Only after verification, retire the old key manually. Existing keys will not be changed or removed here.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Generate new key'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (proceed != true || !mounted) return;
+                    if (!await AppAuth.confirm() || !mounted) return;
+                    await PrivateKeyGeneratePage.route.go(context);
+                  },
+                ),
+                TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Search name or fingerprint',
+                  ),
+                  onChanged: (v) =>
+                      setState(() => _query = v.trim().toLowerCase()),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (filtered.isEmpty)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No matching keys'),
+            ),
+          ),
+        ...filtered.map(_buildKeyItem),
+      ],
     );
   }
 
@@ -72,10 +140,13 @@ class _PrivateKeyListState extends ConsumerState<PrivateKeysListPage>
         overflow: TextOverflow.ellipsis,
       ),
       isThreeLine: lines.length > 1,
-      onTap: () => PrivateKeyEditPage.route.go(
-        context,
-        args: PrivateKeyEditPageArgs(pki: item),
-      ),
+      onTap: () async {
+        if (!await AppAuth.confirm() || !mounted) return;
+        await PrivateKeyEditPage.route.go(
+          context,
+          args: PrivateKeyEditPageArgs(pki: item),
+        );
+      },
       trailing: const Icon(Icons.edit),
     ).cardx;
   }

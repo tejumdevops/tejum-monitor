@@ -168,6 +168,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
                   : UIs.placeholder,
             ),
             pathHistory: const _GotoHistory(),
+            bookmarkScope: 'ssh:' + widget.args.spi.id,
             refOf: _refOf,
             onOpenFile: _openFile,
           ),
@@ -398,11 +399,8 @@ extension _Actions on _SftpPageState {
     ],
   ];
 
-  void _openFile(
-    FileBrowserHandle handle,
-    FileEntry entry,
-    String fullPath,
-  ) => _edit(handle, entry, fullPath);
+  void _openFile(FileBrowserHandle handle, FileEntry entry, String fullPath) =>
+      _edit(handle, entry, fullPath);
 
   void _download(FileEntry entry, String fullPath) {
     context.showSheet(
@@ -482,12 +480,7 @@ extension _Actions on _SftpPageState {
       if (await _sudoHelper.canWrite(handle.path)) {
         ref
             .read(fileTransferProvider.notifier)
-            .add(
-              FileTransfer(
-                from: LocalFileRef(local),
-                to: _refOf(remote),
-              ),
-            );
+            .add(FileTransfer(from: LocalFileRef(local), to: _refOf(remote)));
         return;
       }
       if (!mounted || !await _escalation.confirmRetry()) return;
@@ -508,16 +501,14 @@ extension _Actions on _SftpPageState {
     final pwd = await _sudoHelper.ensurePassword();
     if (pwd == null || !mounted) return false;
 
-    final staging = '/tmp/serverbox-upload-'
+    final staging =
+        '/tmp/serverbox-upload-'
         '${DateTime.now().microsecondsSinceEpoch}-$name';
     final completer = Completer<bool>();
     final reqId = ref
         .read(fileTransferProvider.notifier)
         .add(
-          FileTransfer(
-            from: LocalFileRef(local),
-            to: _refOf(staging),
-          ),
+          FileTransfer(from: LocalFileRef(local), to: _refOf(staging)),
           completer: completer,
         );
 
@@ -658,13 +649,14 @@ extension _Edit on _SftpPageState {
         return size;
       }
       // A listing may leave the size out; never guess it is small enough.
-      final (size, err) = await context.showLoadingSheet(fn: () async {
-        final result = await SshExec(_client).run(
-          files.filesSizeCommand(path: remotePath),
-        );
-        if (result.exitCode != 0) return null;
-        return files.filesParseSize(output: result.stdout);
-      });
+      final (size, err) = await context.showLoadingSheet(
+        fn: () async {
+          final result = await SshExec(_client)
+              .run(files.filesSizeCommand(path: remotePath));
+          if (result.exitCode != 0) return null;
+          return files.filesParseSize(output: result.stdout);
+        },
+      );
       if (err == null && size == null) {
         Toast.error('${libL10n.fail}: ${entry.name}');
       }
@@ -708,10 +700,7 @@ extension _Edit on _SftpPageState {
     final id = ref
         .read(fileTransferProvider.notifier)
         .add(
-          FileTransfer(
-            from: _refOf(remotePath),
-            to: LocalFileRef(localPath),
-          ),
+          FileTransfer(from: _refOf(remotePath), to: LocalFileRef(localPath)),
           completer: completer,
         );
     final (opened, err) = await context.showLoadingSheet(
@@ -742,10 +731,7 @@ extension _Edit on _SftpPageState {
       final id = ref
           .read(fileTransferProvider.notifier)
           .add(
-            FileTransfer(
-              from: LocalFileRef(localPath),
-              to: _refOf(remotePath),
-            ),
+            FileTransfer(from: LocalFileRef(localPath), to: _refOf(remotePath)),
           );
       await announceQueued(context, ref, [id]);
       return;

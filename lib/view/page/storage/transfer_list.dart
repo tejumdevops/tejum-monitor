@@ -99,12 +99,55 @@ class _TransferListViewState extends ConsumerState<TransferListView> {
       return _wrapInCard(
         status: status,
         subtitle: libL10n.error,
-        trailing: IconButton(tooltip: libL10n.error, 
-          onPressed: () => context.showSheet(
-            title: libL10n.error,
-            child: Text(err.toString()),
-          ),
-          icon: const Icon(Icons.error),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Error details',
+              icon: const Icon(Icons.error_outline),
+              onPressed: () => context.showSheet(
+                title: libL10n.error,
+                child: Text(err.toString()),
+              ),
+            ),
+            if (status.completer == null)
+              IconButton(
+                tooltip: 'Retry transfer from start',
+                icon: const Icon(Icons.refresh),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Retry transfer?'),
+                      content: Text(
+                        'Restart ${status.fileName} from the beginning. This may replace an existing destination file.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok != true || !mounted) return;
+                  final manager = ref.read(fileTransferProvider.notifier);
+                  if (manager.get(status.id)?.error == null) return;
+                  manager.cancel(status.id);
+                  manager.add(
+                    FileTransfer(
+                      from: status.job.from,
+                      to: status.job.to,
+                      isDir: status.job.isDir,
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
       );
     }
@@ -131,7 +174,8 @@ class _TransferListViewState extends ConsumerState<TransferListView> {
     final speed = '${(status.speedBytesPerSecond ?? 0).bytes2Str}/s';
     return _wrapInCard(
       status: status,
-      subtitle: '$transferred / $size - $percentStr% - ${libL10n.speed}: $speed',
+      subtitle:
+          '$transferred / $size - $percentStr% - ${libL10n.speed}: $speed',
       trailing: _buildDelete(status),
     );
   }
@@ -151,7 +195,8 @@ class _TransferListViewState extends ConsumerState<TransferListView> {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(tooltip: libL10n.open, 
+              IconButton(
+                tooltip: libL10n.open,
                 onPressed: () {
                   final idx = landed.path.lastIndexOf(Pfs.seperator);
                   AppRoutes.openLocalFiles(
@@ -161,7 +206,8 @@ class _TransferListViewState extends ConsumerState<TransferListView> {
                 },
                 icon: const Icon(Icons.file_open),
               ),
-              IconButton(tooltip: libL10n.share, 
+              IconButton(
+                tooltip: libL10n.share,
                 onPressed: () => Pfs.sharePaths(
                   paths: [LocalFileBackend.nativePath(landed.path)],
                 ),
@@ -214,7 +260,8 @@ class _TransferListViewState extends ConsumerState<TransferListView> {
   };
 
   Widget _buildDelete(FileTransferStatus status) {
-    return IconButton(tooltip: libL10n.delete, 
+    return IconButton(
+      tooltip: libL10n.delete,
       onPressed: () => context.showSheet(
         title: libL10n.attention,
         child: Text(

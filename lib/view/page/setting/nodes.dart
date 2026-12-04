@@ -1,3 +1,4 @@
+import 'package:server_box/view/page/setting/tejum_studio.dart';
 import 'package:fl_lib/fl_lib.dart';
 import 'package:fl_tty/fl_tty.dart';
 import 'package:icons_plus/icons_plus.dart';
@@ -25,6 +26,18 @@ import 'package:server_box/view/page/ssh/proxy/list.dart';
 /// itself, so that opening a branch and showing a page stay separate.
 List<SettingsNode> buildSettingsNodes() {
   return [
+    SettingsNode.leaf(
+      id: 'tejum.customize',
+      title: 'Customize Studio',
+      icon: Icons.dashboard_customize,
+      page: () => const TejumStudio(),
+    ),
+    SettingsNode.leaf(
+      id: 'tejum.migration',
+      title: 'Import SSH hosts',
+      icon: Icons.move_to_inbox,
+      page: () => const TejumMigrationPage(),
+    ),
     if (Lkc.enabled)
       SettingsNode.leaf(
         id: 'lkc',
@@ -57,7 +70,8 @@ List<SettingsNode> buildSettingsNodes() {
           id: 'app.appearance',
           title: libL10n.appearanceSettings,
           icon: Icons.style_outlined,
-          page: () => const AppSettingsPage(section: SettingsSection.appearance),
+          page: () =>
+              const AppSettingsPage(section: SettingsSection.appearance),
         ),
         SettingsNode.leaf(
           id: 'app.privacy',
@@ -216,7 +230,7 @@ List<SettingsNode> buildSettingsNodes() {
       children: [
         SettingsNode.leaf(
           id: 'credentials.privateKey',
-          title: l10n.privateKey,
+          title: 'SSH Keychain',
           icon: Icons.key_outlined,
           keywords: 'ssh key ed25519 rsa pem passphrase',
           page: () => const PrivateKeysListPage(),

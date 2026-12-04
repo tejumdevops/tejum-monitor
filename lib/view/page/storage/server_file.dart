@@ -145,7 +145,8 @@ class _LocalServerFilePage extends StatelessWidget {
         // This device's files are this device's, whichever page lists them:
         // a transfer from here needs no server to reach them.
         refOf: LocalFileRef.new,
-        onOpenFile: (handle, entry, path) => _edit(context, handle, entry, path),
+        onOpenFile: (handle, entry, path) =>
+            _edit(context, handle, entry, path),
         entryActions: (handle, entry, path) => [
           if (!entry.isDir)
             ContextMenuAction(
@@ -281,6 +282,7 @@ class _MonitorFilePageState extends ConsumerState<_MonitorFilePage> {
           ),
         ],
         refOf: (path) => MonitorFileRef.forServer(_spi, path),
+        bookmarkScope: 'agent:' + _spi.id,
         onOpenFile: _edit,
         entryActions: (handle, entry, path) => [
           if (!entry.isDir)
@@ -320,7 +322,7 @@ class _MonitorFilePageState extends ConsumerState<_MonitorFilePage> {
         } finally {
           await sink.close();
         }
-        return (version: version,);
+        return (version: version);
       },
     );
     if (err != null || opened == null || !mounted) return;

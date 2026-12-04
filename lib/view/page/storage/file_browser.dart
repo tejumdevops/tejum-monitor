@@ -72,6 +72,7 @@ class FileBrowserArgs {
     this.entryActions,
     this.pathTrailing,
     this.pathHistory,
+    this.bookmarkScope,
     this.refOf,
     this.labelOf,
     this.onOpenFile,
@@ -137,6 +138,7 @@ class FileBrowserArgs {
 
   /// Suggestions for the goto dialog. Null offers none.
   final BrowsePathHistory? pathHistory;
+  final String? bookmarkScope;
 
   /// How to name a path here so that a transfer can find it again from an
   /// isolate. Null leaves "send to…" out, for a browser whose files cannot be
@@ -500,7 +502,8 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage>
     );
     if (confirmed != true) return;
     await _run(
-      () => backend.remove(_fullPath(entry), recursive: entry.isDir && recursive),
+      () =>
+          backend.remove(_fullPath(entry), recursive: entry.isDir && recursive),
     );
   }
 
@@ -558,21 +561,24 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage>
               // it the focus that makes the arrow keys work.
               onPointerDown: (_) => _listFocus.requestFocus(),
               child: _wrapDropTarget(
-            (isMobile
-                    ? RefreshIndicator(onRefresh: refresh, child: _buildList())
-                    : _buildList())
-                  // Right-click anywhere in the list, including past the last
-                  // entry. An entry's own menu sits in front of this one and
-                  // wins, so this is what is left: the directory itself.
-                .onSecondary(
-                  widget.args.isPickFile || widget.args.isPickDir
-                      ? null
-                      : (at) => showContextMenu(
-                          context,
-                          _createActions,
-                          at: at,
-                        ),
-                  ),
+                (isMobile
+                        ? RefreshIndicator(
+                            onRefresh: refresh,
+                            child: _buildList(),
+                          )
+                        : _buildList())
+                    // Right-click anywhere in the list, including past the last
+                    // entry. An entry's own menu sits in front of this one and
+                    // wins, so this is what is left: the directory itself.
+                    .onSecondary(
+                      widget.args.isPickFile || widget.args.isPickDir
+                          ? null
+                          : (at) => showContextMenu(
+                              context,
+                              _createActions,
+                              at: at,
+                            ),
+                    ),
               ),
             ),
           ),
@@ -587,35 +593,35 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage>
       return ListenableBuilder(
         listenable: _search,
         builder: (_, _) => Scaffold(
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(kToolbarHeight),
-          child: WindowControlsInset(
-            child: SafeArea(
-              bottom: false,
-              child: SizedBox(
-                height: kToolbarHeight,
-                // In place of the title and its buttons, as on every other page
-                // that searches in this app.
-                child: InlineSearchBar(
-                  controller: _search,
-                  child: CustomAppBar(
-                    title: AnimatedSwitcher(
-                      duration: Durations.short3,
-                      child: Text(title, key: ValueKey(title)),
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight),
+            child: WindowControlsInset(
+              child: SafeArea(
+                bottom: false,
+                child: SizedBox(
+                  height: kToolbarHeight,
+                  // In place of the title and its buttons, as on every other page
+                  // that searches in this app.
+                  child: InlineSearchBar(
+                    controller: _search,
+                    child: CustomAppBar(
+                      title: AnimatedSwitcher(
+                        duration: Durations.short3,
+                        child: Text(title, key: ValueKey(title)),
+                      ),
+                      actions: [
+                        for (final action in actions) action.button(),
+                        const SizedBox(width: 7),
+                      ],
                     ),
-                    actions: [
-                      for (final action in actions) action.button(),
-                      const SizedBox(width: 7),
-                    ],
                   ),
                 ),
               ),
             ),
           ),
+          body: body,
+          bottomNavigationBar: _buildBottom(),
         ),
-        body: body,
-        bottomNavigationBar: _buildBottom(),
-      ),
       );
     }
 
@@ -657,11 +663,7 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage>
   /// space — which is where a desktop user looks for it, and where the bottom
   /// bar's button is not.
   List<ContextMenuAction> get _createActions => [
-    ContextMenuAction(
-      icon: Icons.folder,
-      text: libL10n.folder,
-      onTap: _mkdir,
-    ),
+    ContextMenuAction(icon: Icons.folder, text: libL10n.folder, onTap: _mkdir),
     ContextMenuAction(
       icon: Icons.insert_drive_file,
       text: libL10n.file,
@@ -752,7 +754,6 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage>
       );
     },
   );
-
 }
 
 @immutable

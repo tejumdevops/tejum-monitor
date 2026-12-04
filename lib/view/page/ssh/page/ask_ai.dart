@@ -97,7 +97,6 @@ extension _AskAi on SSHPageState {
       return;
     }
 
-
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -321,6 +320,52 @@ class _AskAiPanel extends StatelessWidget {
                   tooltip: libL10n.close,
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Review commands before approval. Avoid sharing secrets with AI.',
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (label, prompt) in [
+                        (
+                          'Diagnose',
+                          'Help diagnose a server issue. Ask what symptoms I see before proposing read-only checks.',
+                        ),
+                        (
+                          'Explain',
+                          'Explain a Linux command or error I provide. Do not execute anything.',
+                        ),
+                        (
+                          'Optimize',
+                          'Suggest safe performance checks. Explain risks and request approval before changes.',
+                        ),
+                        (
+                          'Security',
+                          'Suggest a read-only security audit. Do not modify configuration.',
+                        ),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            label: Text(label),
+                            onPressed: () {
+                              Composer.draftScope = scope;
+                              Composer.draft.value = prompt;
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),

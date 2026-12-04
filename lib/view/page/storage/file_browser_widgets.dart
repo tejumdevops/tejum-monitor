@@ -40,6 +40,23 @@ extension _Widgets on _FileBrowserPageState {
                 ),
             ],
             Expanded(child: _buildPathBar()),
+            if (!_isPicking && widget.args.bookmarkScope != null)
+              IconButton(
+                tooltip: 'Folder bookmarks',
+                icon: const Icon(Icons.bookmarks_outlined),
+                onPressed: _tejumBookmarks,
+              ),
+
+            if (!widget.args.isPickDir && !widget.args.isPickFile)
+              IconButton(
+                tooltip: 'Copy current path',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: _path.path));
+                  if (mounted) Toast.show('Path copied');
+                },
+              ),
+
             // Picking ends here and nowhere else: the caller asked for a path
             // back, and this is the only thing that returns one.
             if (widget.args.isPickDir)
@@ -52,6 +69,67 @@ extension _Widgets on _FileBrowserPageState {
         ),
       ),
     );
+  }
+
+  Future<void> _tejumBookmarks() async {
+    final scope = widget.args.bookmarkScope;
+    if (scope == null) return;
+    final prefix = '$scope|';
+    final store = Stores.setting.tejumFolderBookmarks;
+    final current = '$prefix${_path.path}';
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final all = store.fetch().toList();
+          final paths = all.where((v) => v.startsWith(prefix)).toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * .45,
+              child: Column(
+                children: [
+                  ListTile(
+                    title: const Text('Folder bookmarks'),
+                    trailing: TextButton(
+                      onPressed: () {
+                        if (!all.contains(current))
+                          store.put([...all, current]);
+                        update(() {});
+                      },
+                      child: const Text('Save current'),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        for (final entry in paths)
+                          ListTile(
+                            title: Text(entry.substring(prefix.length)),
+                            onTap: () => Navigator.pop(
+                              ctx,
+                              entry.substring(prefix.length),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                store.put(
+                                  all.where((v) => v != entry).toList(),
+                                );
+                                update(() {});
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (chosen != null && mounted) await goTo(chosen);
   }
 
   /// An editable path field styled as a card to make the interaction clear.
@@ -104,7 +182,9 @@ extension _Widgets on _FileBrowserPageState {
                       style: Theme.of(context).textTheme.bodyMedium,
                       decoration: bareInputDecoration(
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ),
@@ -383,11 +463,7 @@ extension _Widgets on _FileBrowserPageState {
     );
   }
 
-  Widget _buildEntry(
-    FileEntry entry, {
-    VoidCallback? beforeTap,
-    bool? narrow,
-  }) {
+  Widget _buildEntry(FileEntry entry, {VoidCallback? beforeTap, bool? narrow}) {
     final full = _fullPath(entry);
     final label = widget.args.labelOf?.call(entry, full);
     final icon = _iconOf(entry);
@@ -456,9 +532,8 @@ extension _Widgets on _FileBrowserPageState {
         onTap: onTap,
         onLongPress: onLongPress,
         selected: _selected.contains(entry.name),
-        selectedTileColor: Theme.of(
-          context,
-        ).colorScheme.secondaryContainer.withValues(alpha: 0.55),
+        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer
+            .withValues(alpha: 0.55),
         // Where the keyboard is, which is not the same as what is picked out.
         shape: _cursorEntry?.name == entry.name
             ? RoundedRectangleBorder(

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:server_box/data/provider/server/metric.dart';
 import 'package:server_box/data/provider/server/single.dart';
 import 'package:server_box/data/res/chart_palette.dart';
+import 'package:server_box/data/store/stores.dart';
 import 'package:server_box/src/rust/api/bmc.dart';
 import 'package:server_box/view/page/server/card/arrival.dart';
 import 'package:server_box/view/page/server/card/compact.dart';
@@ -147,24 +148,34 @@ class ServerCard extends StatelessWidget {
         selected == null &&
         !highlighted &&
         bmcPower == null &&
-        !expanded) {
+        Stores.setting.tejumCompactCards.fetch()) {
       final readings = serverCardReadings(srv).all;
-      final metrics = readings
-          .where(
-            (m) =>
-                m.kind == ServerMetricKind.cpu ||
-                m.kind == ServerMetricKind.mem ||
-                m.kind == ServerMetricKind.disk,
-          )
-          .toList();
+      final settings = Stores.setting;
+      final metrics = [
+        for (final name in settings.tejumMetrics.fetch())
+          ...readings.where((m) => m.kind.name == name),
+      ];
+      final dense = settings.tejumDense.fetch();
+      final style = settings.tejumCardStyle.fetch();
       return Card(
-        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        color: style == 'tinted'
+            ? Theme.of(context).colorScheme.primaryContainer
+                  .withValues(alpha: .35)
+            : null,
+        elevation: style == 'outline' ? 0 : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: style == 'outline'
+              ? BorderSide(color: Theme.of(context).colorScheme.outlineVariant)
+              : BorderSide.none,
+        ),
+        margin: EdgeInsets.symmetric(horizontal: 4, vertical: dense ? 3 : 6),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.all(dense ? 9 : 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -226,20 +237,36 @@ class ServerCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 5),
-                  LinearProgressIndicator(
-                    value: m.percent?.clamp(0.0, 1.0).toDouble() ?? 0,
-                    color: _tejumMetricColor(m.kind),
-                    minHeight: 6,
-                    backgroundColor: _tejumMetricColor(m.kind)
-                        .withValues(alpha: .12),
-                  ),
-                  const SizedBox(height: 9),
+                  if (m.percent != null &&
+                      settings.tejumGraphStyle.fetch() == 'ring')
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          value: m.percent!.clamp(0.0, 1.0).toDouble(),
+                          strokeWidth: 4,
+                          color: _tejumMetricColor(m.kind),
+                        ),
+                      ),
+                    ),
+                  if (m.percent != null &&
+                      settings.tejumGraphStyle.fetch() == 'bar')
+                    LinearProgressIndicator(
+                      value: m.percent?.clamp(0.0, 1.0).toDouble() ?? 0,
+                      color: _tejumMetricColor(m.kind),
+                      minHeight: 6,
+                      backgroundColor: _tejumMetricColor(m.kind)
+                          .withValues(alpha: .12),
+                    ),
+                  SizedBox(height: dense ? 4 : 9),
                 ],
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: onToggleExpanded,
-                    child: const Text('More metrics'),
+                    onPressed: onTap,
+                    child: const Text('Server details'),
                   ),
                 ),
               ],
