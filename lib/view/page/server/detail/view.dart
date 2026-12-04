@@ -440,7 +440,11 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
           //
           // The tab hosts its own when it hosts this page — see
           // [ServerDetailPage.bare].
-          if (buildFuncs && !widget.bare)
+          if (buildFuncs && !widget.bare && isMobile)
+            Positioned.fill(
+              child: TejumShortcutDock(spi: srv.spi, entries: funcBtns),
+            ),
+          if (buildFuncs && !widget.bare && !isMobile)
             Positioned(
               left: 0,
               right: 0,
@@ -585,12 +589,6 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
       ],
     ];
     final asideItems = <Widget>[
-      if (!wide && serverDetailFuncBtns(srv).any)
-        TejumManagementPanel(
-          spi: srv.spi,
-          entries: serverDetailFuncBtns(srv).entries,
-        ),
-
       // No `_entering` of its own: the column below already carries one, and
       // two nested would compound the movement.
       if (logoAtSide) logo,

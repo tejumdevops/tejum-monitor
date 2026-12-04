@@ -9,7 +9,9 @@ extension _Pane on _ServerPageState {
   }) {
     // Wrap the sidebar list in a RepaintBoundary so sliding it in/out does
     // not repaint every tile on every frame.
-    final column = RepaintBoundary(child: _buildServerColumn(filtered, openItem));
+    final column = RepaintBoundary(
+      child: _buildServerColumn(filtered, openItem),
+    );
     final morphHero = heroItem is ServerCardItem;
     // Built once per pane build (not inside `surfaceBuilder`), wrapped in a
     // RepaintBoundary so animating the pane width never reconstructs the detail
@@ -148,6 +150,7 @@ extension _Pane on _ServerPageState {
                         left: 0,
                         right: 0,
                         bottom: 0,
+                        top: isMobile ? 0 : null,
                         child: ServerOpenFuncBar(
                           id: id,
                           open: _open,

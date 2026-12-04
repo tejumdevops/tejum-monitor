@@ -689,6 +689,8 @@ class SettingStore extends SqliteStore with ThemeSettings {
     ),
   );
 
+  late final tejumDockLeft = propertyDefault('tejumDockLeft', false);
+
   late final serverFuncBtns = listProperty<String>(
     'serverBtns',
     defaultValue: ServerFuncBtn.defaultNames,

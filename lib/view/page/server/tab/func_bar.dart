@@ -45,6 +45,17 @@ class ServerOpenFuncBar extends ConsumerWidget {
     // its place is the page's own explanation.
     final show = serverDetailHasContent(si) ? any : btns.isNotEmpty;
     if (!show) return const SizedBox.shrink();
+    if (isMobile) {
+      return AnimatedBuilder(
+        animation: open,
+        builder: (_, child) => IgnorePointer(
+          ignoring: open.value < .95,
+          child: Opacity(opacity: open.value.clamp(0.0, 1.0), child: child),
+        ),
+        child: TejumShortcutDock(spi: si.spi, entries: btns),
+      );
+    }
+
     // Rises with the card and sinks with it, rather than arriving on its
     // own once the movement is over and vanishing when it starts back.
     // That leaves [HideOnScroll] doing only what it is for — getting out

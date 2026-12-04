@@ -397,9 +397,9 @@ extension ServerFuncBtnsBuild on ServerFuncBtns {
   }
 }
 
-/// Full management panel uses the same capability checks and action handlers as the toolbar.
-class TejumManagementPanel extends ConsumerWidget {
-  const TejumManagementPanel({
+/// Mobile shortcut dock. Host capabilities and action handlers are unchanged.
+class TejumShortcutDock extends ConsumerStatefulWidget {
+  const TejumShortcutDock({
     super.key,
     required this.spi,
     required this.entries,
@@ -407,89 +407,141 @@ class TejumManagementPanel extends ConsumerWidget {
   final Spi spi;
   final List<ServerFuncEntry> entries;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = [
-      const Color(0xFF2563EB),
-      const Color(0xFF7C3AED),
-      const Color(0xFF0891B2),
-      const Color(0xFFDB2777),
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Server management',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = (constraints.maxWidth - 16) / 3;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+  ConsumerState<TejumShortcutDock> createState() => _TejumShortcutDockState();
+}
+
+class _TejumShortcutDockState extends ConsumerState<TejumShortcutDock> {
+  bool _expanded = false;
+  double _drag = 0;
+  @override
+  Widget build(BuildContext context) {
+    final pref = Stores.setting.tejumDockLeft;
+    return ValueListenableBuilder(
+      valueListenable: pref.listenable(),
+      builder: (context, _, child) {
+        final left = pref.fetch();
+        return Align(
+          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Material(
+              elevation: 5,
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: _expanded ? 64 : 44,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final (i, entry) in entries.indexed)
-                      SizedBox(
-                        width: width,
-                        child: Material(
-                          color: colors[i % colors.length].withValues(
-                            alpha: .10,
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              if (entry.available) {
-                                runServerFunc(entry.btn, spi, context, ref);
-                              } else {
-                                Toast.show(
-                                  entry.reason ??
-                                      l10n.funcUnavailableFmt(entry.btn.toStr),
-                                );
-                              }
-                            },
-                            child: Opacity(
-                              opacity: entry.available ? 1 : .45,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                  horizontal: 4,
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      entry.btn.icon,
-                                      color: colors[i % colors.length],
-                                      size: 26,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    Text(
-                                      entry.btn.toStr,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                    GestureDetector(
+                      onHorizontalDragStart: (_) => _drag = 0,
+                      onHorizontalDragUpdate: (d) => _drag += d.delta.dx,
+                      onHorizontalDragEnd: (_) {
+                        if (_drag.abs() > 24) pref.put(_drag < 0);
+                      },
+                      child: IconButton(
+                        tooltip: 'Open shortcuts; drag to switch sides',
+                        onPressed: () => setState(() => _expanded = !_expanded),
+                        icon: Icon(
+                          _expanded ? Icons.close : Icons.drag_indicator,
                         ),
                       ),
+                    ),
+                    if (_expanded)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: math.min(
+                            320,
+                            MediaQuery.sizeOf(context).height * .38,
+                          ),
+                        ),
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(4),
+                          children: [
+                            for (final (i, entry) in widget.entries.indexed)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 5),
+                                child: Material(
+                                  color: _color(i).withValues(alpha: .12),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: InkWell(
+                                    onTap: () {
+                                      if (!entry.available) {
+                                        Toast.show(
+                                          entry.reason ??
+                                              l10n.funcUnavailableFmt(
+                                                entry.btn.toStr,
+                                              ),
+                                        );
+                                        return;
+                                      }
+                                      setState(() => _expanded = false);
+                                      runServerFunc(
+                                        entry.btn,
+                                        widget.spi,
+                                        context,
+                                        ref,
+                                      );
+                                    },
+                                    child: Opacity(
+                                      opacity: entry.available ? 1 : .45,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 9,
+                                          horizontal: 2,
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Icon(
+                                              entry.btn.icon,
+                                              color: _color(i),
+                                              size: 22,
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              entry.btn.toStr,
+                                              maxLines: 2,
+                                              textAlign: TextAlign.center,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (_expanded)
+                      IconButton(
+                        tooltip: 'Switch dock side',
+                        onPressed: () => pref.put(!left),
+                        icon: const Icon(Icons.swap_horiz),
+                      ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
+
+  Color _color(int i) => const [
+    Color(0xFF2563EB),
+    Color(0xFF7C3AED),
+    Color(0xFF0891B2),
+    Color(0xFFDB2777),
+    Color(0xFFB45309),
+  ][i % 5];
 }
 
 /// Which entries a connection can actually serve, in the order the user
