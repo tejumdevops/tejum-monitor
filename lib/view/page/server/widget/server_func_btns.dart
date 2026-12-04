@@ -1,3 +1,5 @@
+import 'package:server_box/view/page/server/card/tejum_dashboard.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -416,21 +418,27 @@ class _TejumShortcutDockState extends ConsumerState<TejumShortcutDock> {
   @override
   Widget build(BuildContext context) {
     final pref = Stores.setting.tejumDockLeft;
-    return ValueListenableBuilder(
-      valueListenable: pref.listenable(),
-      builder: (context, _, child) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        pref.listenable(),
+        Stores.setting.tejumDockSize.listenable(),
+        Stores.setting.tejumDockTransparent.listenable(),
+      ]),
+      builder: (context, child) {
         final left = pref.fetch();
         return Align(
           alignment: left ? Alignment.centerLeft : Alignment.centerRight,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Material(
-              elevation: 5,
-              color: Theme.of(context).colorScheme.surface,
+              elevation: 1,
+              color: Theme.of(context).colorScheme.surface.withValues(
+                alpha: Stores.setting.tejumDockTransparent.fetch() ? .70 : 1,
+              ),
               borderRadius: BorderRadius.circular(18),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
-                width: _expanded ? 64 : 44,
+                width: tejumDockWidth(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -485,31 +493,19 @@ class _TejumShortcutDockState extends ConsumerState<TejumShortcutDock> {
                                         ref,
                                       );
                                     },
-                                    child: Opacity(
-                                      opacity: entry.available ? 1 : .45,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 9,
-                                          horizontal: 2,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Icon(
-                                              entry.btn.icon,
-                                              color: _color(i),
-                                              size: 22,
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              entry.btn.toStr,
-                                              maxLines: 2,
-                                              textAlign: TextAlign.center,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                              ),
-                                            ),
-                                          ],
+                                    child: Tooltip(
+                                      message: entry.btn.toStr,
+                                      child: Opacity(
+                                        opacity: entry.available ? 1 : .45,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                          child: Icon(
+                                            entry.btn.icon,
+                                            color: _color(i),
+                                            size: tejumDockWidth() * .48,
+                                          ),
                                         ),
                                       ),
                                     ),

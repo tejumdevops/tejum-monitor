@@ -136,9 +136,9 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
 
   Widget _tejumOverview(BuildContext context, _Totals totals) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         gradient: const LinearGradient(
           colors: [Color(0xFF173D91), Color(0xFF6237B0)],
         ),
@@ -150,10 +150,10 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
             children: [
               const Expanded(
                 child: Text(
-                  'Infrastructure health',
+                  'Infrastructure',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 19,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -164,95 +164,113 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _countTile(
-                  'Servers',
-                  totals.count,
-                  Icons.dns_outlined,
-                  Colors.white,
-                ),
-              ),
-              Expanded(
-                child: _countTile(
-                  'Reachable',
-                  totals.up,
-                  Icons.check_circle_outline,
-                  const Color(0xFF79E5FF),
-                ),
-              ),
-              Expanded(
-                child: _countTile(
-                  'Failed',
-                  totals.failed,
-                  Icons.error_outline,
-                  const Color(0xFFFFB4AB),
-                ),
-              ),
-              Expanded(
-                child: _countTile(
-                  'Alerts',
-                  totals.warnings.length,
-                  Icons.warning_amber_rounded,
-                  const Color(0xFFFFCB77),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${totals.sampled} sampled · ${totals.count - totals.up - totals.failed} disconnected / connecting',
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _tejumKpi('CPU', totals.cpu, const Color(0xFF79C9FF)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _tejumKpi('RAM', totals.mem, const Color(0xFFD5B5FF)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _tejumKpi('Disk', totals.disk, const Color(0xFFFFCB77)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (Stores.setting.tejumShowAlerts.fetch())
-            InkWell(
-              onTap: () => _showFleetAlerts(context, totals),
-              child: Row(
+          for (final section
+              in Stores.setting.tejumDashboardOrder.fetch().toSet())
+            if (section == 'counts') ...[
+              const SizedBox(height: 6),
+              Row(
                 children: [
-                  Icon(
-                    totals.warnings.isEmpty && totals.failed == 0
-                        ? Icons.info_outline
-                        : Icons.warning_amber_rounded,
-                    color: const Color(0xFFFFD5A0),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      totals.over == null
-                          ? '${totals.failed} failed connections · View activity'
-                          : '${totals.over!.$1}: ${totals.over!.$2.label} ${totals.over!.$2.value}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFFFD5A0),
-                        fontSize: 12,
-                      ),
+                    child: _countTile(
+                      'Servers',
+                      totals.count,
+                      Icons.dns_outlined,
+                      Colors.white,
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: Colors.white70),
+                  Expanded(
+                    child: _countTile(
+                      'Reachable',
+                      totals.up,
+                      Icons.check_circle_outline,
+                      const Color(0xFF79E5FF),
+                    ),
+                  ),
+                  Expanded(
+                    child: _countTile(
+                      'Failed',
+                      totals.failed,
+                      Icons.error_outline,
+                      const Color(0xFFFFB4AB),
+                    ),
+                  ),
+                  Expanded(
+                    child: _countTile(
+                      'Alerts',
+                      totals.warnings.length,
+                      Icons.warning_amber_rounded,
+                      const Color(0xFFFFCB77),
+                    ),
+                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                '${totals.sampled} sampled · ${totals.count - totals.up - totals.failed} disconnected / connecting',
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ] else if (section == 'resources') ...[
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Expanded(
+                    child: _tejumKpi(
+                      'CPU',
+                      totals.cpu,
+                      const Color(0xFF79C9FF),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _tejumKpi(
+                      'RAM',
+                      totals.mem,
+                      const Color(0xFFD5B5FF),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _tejumKpi(
+                      'Disk',
+                      totals.disk,
+                      const Color(0xFFFFCB77),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (section == 'alerts' &&
+                Stores.setting.tejumShowAlerts.fetch()) ...[
+              const SizedBox(height: 5),
+              InkWell(
+                onTap: () => _showFleetAlerts(context, totals),
+                child: Row(
+                  children: [
+                    Icon(
+                      totals.warnings.isEmpty && totals.failed == 0
+                          ? Icons.info_outline
+                          : Icons.warning_amber_rounded,
+                      color: const Color(0xFFFFD5A0),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        totals.over == null
+                            ? '${totals.failed} failed connections · View activity'
+                            : '${totals.over!.$1}: ${totals.over!.$2.label} ${totals.over!.$2.value}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFFFD5A0),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: Colors.white70),
+                  ],
+                ),
+              ),
+            ],
         ],
       ),
     );
@@ -261,14 +279,20 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
   Widget _countTile(String label, int value, IconData icon, Color color) =>
       Column(
         children: [
-          Icon(icon, size: 17, color: color),
-          Text(
-            '$value',
-            style: TextStyle(
-              color: color,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 4),
+              Text(
+                '$value',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
           ),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -299,9 +323,11 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
               ),
               for (final (name, metric) in totals.warnings)
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.warning_amber_rounded,
-                    color: Colors.orange,
+                    color: (metric.percent ?? 0) >= .95
+                        ? Theme.of(context).colorScheme.error
+                        : Colors.orange,
                   ),
                   title: Text(name),
                   subtitle: Text(
@@ -327,7 +353,7 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
 
   Widget _tejumKpi(String label, double? value, Color color) {
     return Container(
-      padding: const EdgeInsets.all(9),
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(13),
@@ -343,17 +369,17 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
               value == null ? '—' : '${value.toStringAsFixed(0)}%',
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 22,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 4),
           LinearProgressIndicator(
             value: value == null ? 0 : (value / 100).clamp(0.0, 1.0).toDouble(),
             color: color,
             backgroundColor: Colors.white24,
-            minHeight: 5,
+            minHeight: 4,
           ),
         ],
       ),

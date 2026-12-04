@@ -1,4 +1,6 @@
-import 'package:fl_lib/fl_lib.dart';
+import 'package:fl_lib/fl_lib.dart'
+    hide SessionTab, SessionTabsController, SessionTabsView;
+import 'package:server_box/view/page/ssh/session_tabs.dart';
 import 'package:fl_tty/fl_tty.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,7 +64,6 @@ class _SshSession {
   /// The page's terminal session, once the page has been built: a tab is
   /// built when first visited.
   final ValueNotifier<TerminalSession?> session;
-
 }
 
 extension on SessionTabsController<_SshSession> {
@@ -350,9 +351,10 @@ class _SSHTabPageState extends ConsumerState<SSHTabPage>
         // button that looks tappable and does nothing is worse than no button.
         actions: [
           // Wide, there is room for every button.
-          for (final action in current == null
-              ? [_settingsAction]
-              : _serverActions(textView: true))
+          for (final action
+              in current == null
+                  ? [_settingsAction]
+                  : _serverActions(textView: true))
             action.button(),
           const SizedBox(width: 7),
         ],
@@ -364,11 +366,8 @@ class _SSHTabPageState extends ConsumerState<SSHTabPage>
 /// Opening and closing terminals.
 extension _Sessions on _SSHTabPageState {
   /// Opens a shell on [spi].
-  void _openServer(
-    Spi spi, {
-    Snippet? snippet,
-    TerminalSession? session,
-  }) => _open(ServerSource(spi), snippet: snippet, session: session);
+  void _openServer(Spi spi, {Snippet? snippet, TerminalSession? session}) =>
+      _open(ServerSource(spi), snippet: snippet, session: session);
 
   /// Opens a shell wherever [source] says.
   void _open(
@@ -584,6 +583,34 @@ extension _Actions on _SSHTabPageState {
       // way to the output.
       if (textView) (_textViewAction, true),
       if (onServer) (_metricsAction, true),
+      (
+        BarAction(
+          icon: Icons.tune,
+          label: 'Terminal appearance',
+          onTap: () {
+            current.data.pageKey.currentState?.openTerminalAppearance();
+          },
+        ),
+        false,
+      ),
+      (
+        BarAction(
+          icon: Icons.edit_outlined,
+          label: 'Rename session',
+          onTap: () => _renameSession(current.id, current.name),
+        ),
+        false,
+      ),
+      (
+        BarAction(
+          icon: Icons.edit_note,
+          label: 'Command composer',
+          onTap: () {
+            current.data.pageKey.currentState?.openCommandComposer();
+          },
+        ),
+        false,
+      ),
       (_settingsAction, false),
       if (onServer) (_moveAction, false),
       (_floatAction, true),
@@ -642,8 +669,7 @@ extension _Actions on _SSHTabPageState {
   BarAction get _agentAction => BarAction(
     icon: Icons.auto_awesome,
     label: l10n.askAi,
-    onTap: () =>
-        _sessions.current?.data.pageKey.currentState?.openAgent(),
+    onTap: () => _sessions.current?.data.pageKey.currentState?.openAgent(),
   );
 
   /// Shows and hides the server's readings under the terminal: the setting,
@@ -723,8 +749,7 @@ extension _Actions on _SSHTabPageState {
   BarAction get _snippetAction => BarAction(
     icon: Icons.code,
     label: libL10n.snippet,
-    onTap: () =>
-        _sessions.current?.data.pageKey.currentState?.pickSnippet(),
+    onTap: () => _sessions.current?.data.pageKey.currentState?.pickSnippet(),
   );
 
   BarAction get _textViewAction => BarAction(
@@ -754,10 +779,45 @@ extension _Actions on _SSHTabPageState {
     onTap: _search.start,
   );
 
+  Future<void> _renameSession(String id, String name) async {
+    var draft = name;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename SSH session'),
+        content: TextFormField(
+          initialValue: name,
+          autofocus: true,
+          maxLength: 60,
+          onChanged: (value) => draft = value,
+          onFieldSubmitted: (_) => Navigator.pop(ctx, draft.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, draft.trim()),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (!_sessions.rename(id, result)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose a unique, non-empty session name.'),
+        ),
+      );
+    }
+  }
+
   BarAction get _settingsAction => BarAction(
     key: const ValueKey('terminal-settings'),
     icon: Icons.settings_outlined,
-    label: libL10n.setting,
+    label: 'Terminal settings',
     onTap: () => SettingsSectionPage.route.go(
       context,
       SettingsSection.ssh,

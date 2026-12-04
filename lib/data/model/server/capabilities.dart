@@ -104,10 +104,8 @@ abstract interface class ServerCapabilities {
   /// agent alone and never falls back to sshd, so what SSH could do is not
   /// something it can use. One that leads with SSH still falls back to the
   /// agent for what a relay carries, which the union says.
-  static ServerCapabilities forwardsOf(
-    Spi spi, {
-    MonitorAccess? granted,
-  }) => forwardsViaAgent(spi)
+  static ServerCapabilities forwardsOf(Spi spi, {MonitorAccess? granted}) =>
+      forwardsViaAgent(spi)
       ? of(ServerConnectCredential.fromSpi(spi), granted: granted)
       : ofSpi(spi, granted: granted);
 
@@ -119,8 +117,7 @@ abstract interface class ServerCapabilities {
 
   /// Whether [spi]'s files would be the agent's, should it serve them: it has
   /// no SSH, or the agent leads.
-  static bool filesViaAgent(Spi spi) =>
-      spi.sshOn == null || spi.transport == ServerTransport.monitorHttp;
+  static bool filesViaAgent(Spi spi) => spi.sshOn == null;
 
   /// What a server can do across every way it is reachable.
   ///
@@ -133,14 +130,8 @@ abstract interface class ServerCapabilities {
   /// Which transport a given feature ends up using is decided where it is
   /// used, by whichever can carry it. That is the whole reason these are
   /// questions about a server rather than about a connection.
-  static ServerCapabilities ofSpi(
-    Spi spi, {
-    MonitorAccess? granted,
-  }) {
-    final primary = of(
-      ServerConnectCredential.fromSpi(spi),
-      granted: granted,
-    );
+  static ServerCapabilities ofSpi(Spi spi, {MonitorAccess? granted}) {
+    final primary = of(ServerConnectCredential.fromSpi(spi), granted: granted);
     final fallback = ServerConnectCredential.fallbackOf(spi);
     if (fallback == null) return primary;
     return UnionCapabilities(primary, of(fallback, granted: granted));

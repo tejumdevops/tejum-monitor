@@ -1,3 +1,5 @@
+import 'package:server_box/view/page/server/card/tejum_dashboard.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -406,18 +408,37 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
       srv,
       Stack(
         children: [
-          LayoutBuilder(
-            builder: (_, cons) => byWidth.putIfAbsent(
-              // Of the room this page has, not of the window: inside a pane
-              // it is the pane that has to hold two columns.
-              cons.maxWidth >= ServerCardSizes.columnsWidth,
-              () => _buildReadings(
-                srv,
-                logo: logo,
-                cards: cards,
-                bottomInset: buildFuncs ? _kFuncBarInset : 0,
-                noAccess: noAccess,
-                wide: cons.maxWidth >= ServerCardSizes.columnsWidth,
+          AnimatedBuilder(
+            animation: Listenable.merge([
+              _settings.tejumDockLeft.listenable(),
+              _settings.tejumDockSize.listenable(),
+            ]),
+            builder: (context, child) => Padding(
+              padding: buildFuncs && isMobile
+                  ? EdgeInsets.only(
+                      left: _settings.tejumDockLeft.fetch()
+                          ? tejumDockWidth() + 12
+                          : 0,
+                      right: _settings.tejumDockLeft.fetch()
+                          ? 0
+                          : tejumDockWidth() + 12,
+                    )
+                  : EdgeInsets.zero,
+              child: child,
+            ),
+            child: LayoutBuilder(
+              builder: (_, cons) => byWidth.putIfAbsent(
+                // Of the room this page has, not of the window: inside a pane
+                // it is the pane that has to hold two columns.
+                cons.maxWidth >= ServerCardSizes.columnsWidth,
+                () => _buildReadings(
+                  srv,
+                  logo: logo,
+                  cards: cards,
+                  bottomInset: buildFuncs && !isMobile ? _kFuncBarInset : 0,
+                  noAccess: noAccess,
+                  wide: cons.maxWidth >= ServerCardSizes.columnsWidth,
+                ),
               ),
             ),
           ),

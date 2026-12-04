@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:server_box/data/store/stores.dart';
+import 'package:server_box/view/page/server/card/tejum_dashboard.dart';
 import 'package:server_box/core/ssh_discovery/ssh_config.dart';
 import 'package:server_box/view/widget/ssh_discovery/view.dart';
 import 'package:server_box/view/page/setting/seq/srv_func_seq.dart';
@@ -60,6 +61,11 @@ class _TejumStudioState extends State<TejumStudio> {
       'left': s.tejumDockLeft.fetch(),
       'tools': s.tejumTerminalTools.fetch(),
       'graph': s.tejumGraphStyle.fetch(),
+      'trends': s.tejumShowTrends.fetch(),
+      'dockSize': s.tejumDockSize.fetch(),
+      'dockTransparent': s.tejumDockTransparent.fetch(),
+      'dashboardOrder': s.tejumDashboardOrder.fetch(),
+      'serverColors': s.tejumServerColors.fetch(),
     };
     s.tejumSavedLayouts.put(jsonEncode(layouts));
     setState(() {});
@@ -76,6 +82,18 @@ class _TejumStudioState extends State<TejumStudio> {
     s.tejumDockLeft.put(data['left'] as bool);
     s.tejumTerminalTools.put(data['tools'] as bool);
     s.tejumGraphStyle.put(data['graph'] as String? ?? 'bar');
+    s.tejumShowTrends.put(data['trends'] as bool? ?? true);
+    s.tejumDockSize.put(data['dockSize'] as String? ?? 'medium');
+    s.tejumDockTransparent.put(data['dockTransparent'] as bool? ?? false);
+    s.tejumDashboardOrder.put(
+      List<String>.from(
+        data['dashboardOrder'] as List? ?? ['counts', 'resources', 'alerts'],
+      ),
+    );
+    s.tejumServerColors.put(
+      List<String>.from(data['serverColors'] as List? ?? []),
+    );
+
     setState(() {});
   }
 
@@ -109,6 +127,126 @@ class _TejumStudioState extends State<TejumStudio> {
               },
             ),
           ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Dashboard widgets'),
+            subtitle: const Text('Reorder sections and show trends'),
+            children: [
+              SwitchListTile(
+                title: const Text('Historical sparklines'),
+                value: s.tejumShowTrends.fetch(),
+                onChanged: (v) {
+                  s.tejumShowTrends.put(v);
+                  setState(() {});
+                },
+              ),
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorderItem: (a, b) {
+                  final values = s.tejumDashboardOrder.fetch().toList();
+                  values.insert(b, values.removeAt(a));
+                  s.tejumDashboardOrder.put(values);
+                  setState(() {});
+                },
+                children: [
+                  for (final (index, item)
+                      in s.tejumDashboardOrder.fetch().indexed)
+                    ListTile(
+                      key: ValueKey(item),
+                      title: Text(switch (item) {
+                        'counts' => 'Server counts',
+                        'resources' => 'Resource KPIs',
+                        _ => 'Alert strip',
+                      }),
+                      trailing: ReorderableDragStartListener(
+                        index: index,
+                        child: const Icon(Icons.drag_handle),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Server colours'),
+            subtitle: const Text('Choose a colour for each server'),
+            children: [
+              for (final server in Stores.server.fetch())
+                ListTile(
+                  title: Text(server.name),
+                  leading: Icon(Icons.dns, color: tejumServerAccent(server.id)),
+                  trailing: PopupMenuButton<int>(
+                    tooltip: 'Choose server colour',
+                    onSelected: (index) {
+                      final values = s.tejumServerColors
+                          .fetch()
+                          .where((v) => !v.startsWith('${server.id}|'))
+                          .toList();
+                      if (index >= 0) values.add('${server.id}|$index');
+                      s.tejumServerColors.put(values);
+                      setState(() {});
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: -1, child: Text('Automatic')),
+                      for (final (index, color) in tejumAccents.indexed)
+                        PopupMenuItem(
+                          value: index,
+                          child: Row(
+                            children: [
+                              Icon(Icons.circle, color: color),
+                              const SizedBox(width: 10),
+                              Text(
+                                [
+                                  'Blue',
+                                  'Violet',
+                                  'Cyan',
+                                  'Amber',
+                                  'Pink',
+                                  'Slate',
+                                ][index],
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Shortcut dock appearance'),
+            children: [
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final size in ['small', 'medium', 'large'])
+                    ChoiceChip(
+                      label: Text(size),
+                      selected: s.tejumDockSize.fetch() == size,
+                      onSelected: (_) {
+                        s.tejumDockSize.put(size);
+                        setState(() {});
+                      },
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                title: const Text('Translucent dock'),
+                value: s.tejumDockTransparent.fetch(),
+                onChanged: (v) {
+                  s.tejumDockTransparent.put(v);
+                  setState(() {});
+                },
+              ),
+            ],
+          ),
+        ),
         const Text('Resource indicator style'),
         Wrap(
           spacing: 6,
@@ -335,6 +473,12 @@ class _TejumStudioState extends State<TejumStudio> {
         OutlinedButton(
           onPressed: () {
             s.tejumCardStyle.put('solid');
+            s.tejumShowTrends.put(true);
+            s.tejumDockSize.put('medium');
+            s.tejumDockTransparent.put(false);
+            s.tejumDashboardOrder.put(['counts', 'resources', 'alerts']);
+            s.tejumServerColors.put([]);
+
             s.tejumDense.put(false);
             s.tejumShowAlerts.put(true);
             s.tejumMetrics.put(['cpu', 'mem', 'disk', 'swap', 'netSpeed']);

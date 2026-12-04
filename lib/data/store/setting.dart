@@ -690,9 +690,37 @@ class SettingStore extends SqliteStore with ThemeSettings {
   );
 
   late final tejumDockLeft = propertyDefault('tejumDockLeft', false);
+  late final tejumDockSize = propertyDefault('tejumDockSize', 'medium');
+  late final tejumDockTransparent = propertyDefault(
+    'tejumDockTransparent',
+    false,
+  );
+  late final tejumShowTrends = propertyDefault('tejumShowTrends', true);
+  late final tejumServerColors = listProperty<String>('tejumServerColors');
+  late final tejumDashboardOrder = listProperty<String>(
+    'tejumDashboardOrder',
+    defaultValue: ['counts', 'resources', 'alerts'],
+  );
+
   late final tejumCompactCards = propertyDefault('tejumCompactCards', true);
   late final tejumShowOverview = propertyDefault('tejumShowOverview', true);
   late final tejumTerminalTools = propertyDefault('tejumTerminalTools', true);
+  late final tejumCursor = propertyDefault('tejumCursor', 'block');
+  late final tejumTerminalProfiles = propertyDefault(
+    'tejumTerminalProfiles',
+    '{}',
+  );
+  late final tejumRecentDiagnostics = listProperty<String>(
+    'tejumRecentDiagnostics',
+  );
+
+  late final tejumTerminalFull = propertyDefault('tejumTerminalFull', false);
+
+  late final tejumTerminalPalette = propertyDefault(
+    'tejumTerminalPalette',
+    'navy',
+  );
+
   late final tejumCardStyle = propertyDefault('tejumCardStyle', 'solid');
   late final tejumDense = propertyDefault('tejumDense', false);
   late final tejumMetrics = listProperty<String>(
@@ -746,7 +774,7 @@ class SettingStore extends SqliteStore with ThemeSettings {
   /// SSH terminal theme mode (followApp / light / dark).
   late final termTheme = propertyDefault<TerminalThemeMode>(
     'termTheme',
-    TerminalThemeMode.followApp,
+    TerminalThemeMode.dark,
     fromObj: TerminalThemeMode.fromStored,
     toObj: (v) => v?.name,
   );

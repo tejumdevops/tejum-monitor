@@ -40,7 +40,10 @@ extension _Keyboard on SSHPageState {
     // — the pages stay alive, that is what `wantKeepAlive` is for. Without this
     // an Escape typed in one terminal reached all of them, and every key was
     // handled as many times as there were tabs.
-    if (!mounted || !_keyboardHandlerActive || !_isVisibleSessionPage) {
+    if (!mounted ||
+        _tejumAiOpen ||
+        !_keyboardHandlerActive ||
+        !_isVisibleSessionPage) {
       return false;
     }
     if (event is KeyDownEvent) {

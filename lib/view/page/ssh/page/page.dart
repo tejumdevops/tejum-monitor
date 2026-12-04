@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:server_box/core/extension/context/locale.dart';
 import 'package:server_box/core/service/program_status_alerts.dart';
+import 'package:server_box/core/monitor/http.dart';
+import 'package:server_box/core/monitor/terminal.dart';
 import 'package:server_box/core/ssh/exec.dart';
 import 'package:server_box/core/ssh/mosh.dart';
 import 'package:server_box/core/utils/app_auth.dart';
@@ -24,6 +26,7 @@ import 'package:server_box/data/model/server/server_private_info.dart';
 import 'package:server_box/data/model/server/shell_backend.dart';
 import 'package:server_box/data/model/server/snippet.dart';
 import 'package:server_box/data/model/terminal/virtual_key.dart';
+import 'package:server_box/view/page/ssh/tejum_appearance.dart';
 import 'package:server_box/data/provider/ai/agent_scope.dart';
 import 'package:server_box/data/provider/app/keybindings.dart';
 import 'package:server_box/data/provider/app/session_requests.dart';
@@ -229,6 +232,8 @@ class SSHPageState extends ConsumerState<SSHPage>
   }
 
   bool _isDark = false;
+  bool _tejumAiOpen = false;
+
   Timer? _virtKeyLongPressTimer;
 
   ShellBackend? get _backend => _sess.backend;
@@ -582,10 +587,13 @@ class SSHPageState extends ConsumerState<SSHPage>
     super.didChangeDependencies();
     _initStoredCfg();
     _syncAnnouncer();
-    _isDark = TerminalLook.isDark(context);
+    _isDark = TerminalLook.isDark(context, serverId: widget.args.spi?.id);
     _media = context.mediaQuery;
 
-    _terminalTheme = TerminalLook.themeOf(context);
+    _terminalTheme = TerminalLook.themeOf(
+      context,
+      serverId: widget.args.spi?.id,
+    );
 
     // Because the virtual keyboard only displayed on mobile devices
     _updateVirtKeysHeight();
@@ -605,6 +613,15 @@ class SSHPageState extends ConsumerState<SSHPage>
     );
     if (floating) return _buildFloatedAway();
 
+    _isDark = TerminalLook.isDark(context, serverId: widget.args.spi?.id);
+    _terminalTheme = TerminalLook.themeOf(
+      context,
+      serverId: widget.args.spi?.id,
+    );
+    _terminalStyle = TerminalLook.styleOf(
+      context,
+      serverId: widget.args.spi?.id,
+    );
     final bgFile = _bgFileFor(Stores.setting.sshBgImage.fetch());
     final hasBg = bgFile != null;
 
@@ -619,7 +636,7 @@ class SSHPageState extends ConsumerState<SSHPage>
         // otherwise the `Scaffold`'s own colour — which is what the terminal
         // is drawn on either way, since [TerminalView] is given
         // `backgroundOpacity: 0` and paints none of its own.
-        backgroundColor: hasBg ? Colors.transparent : null,
+        backgroundColor: hasBg ? Colors.transparent : _terminalTheme.background,
         appBar: widget.args.notFromTab
             ? CustomAppBar(
                 leading: BackButton(onPressed: context.pop),
@@ -629,7 +646,10 @@ class SSHPageState extends ConsumerState<SSHPage>
               )
             : null,
         body: _buildBody(hasBg),
-        bottomNavigationBar: isDesktop ? null : _buildBottom(),
+        bottomNavigationBar:
+            isDesktop || Stores.setting.tejumTerminalFull.fetch()
+            ? null
+            : _buildBottom(),
       ),
     );
 
@@ -643,13 +663,25 @@ class SSHPageState extends ConsumerState<SSHPage>
       );
     }
 
+    final terminalUi = _isDark
+        ? ThemeData.dark().copyWith(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF60A5FA),
+              brightness: Brightness.dark,
+            ),
+          )
+        : ThemeData.light();
+    child = Theme(data: terminalUi, child: child);
     if (isIOS) {
       child = AnnotatedRegion(
         value: _isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: child,
       );
     }
-    return child;
+    return ExcludeFocus(
+      excluding: _tejumAiOpen,
+      child: IgnorePointer(ignoring: _tejumAiOpen, child: child),
+    );
   }
 
   /// Back to the bottom, where the view follows what arrives.
@@ -782,6 +814,12 @@ class SSHPageState extends ConsumerState<SSHPage>
           controller: _terminalController,
           scrollController: _terminalScroll,
           keyboardType: TextInputType.text,
+          cursorType: switch (Stores.setting.tejumCursor.fetch()) {
+            'underline' => TerminalCursorType.underline,
+            'verticalBar' => TerminalCursorType.verticalBar,
+            _ => TerminalCursorType.block,
+          },
+
           // The convention every terminal on every platform keeps: copy what
           // is selected, and paste when nothing is. `_onClipboardAction` is
           // the whole of it, and this is now its only caller — the toolbar
@@ -890,17 +928,61 @@ class SSHPageState extends ConsumerState<SSHPage>
           onClosePane: (pane) => unawaited(_closeTmuxPane(pane.id)),
           onToggleZoom: _toggleTmuxZoom,
         ),
+        if (widget.args.spi case final spi?)
+          if (!Stores.setting.tejumTerminalFull.fetch())
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 9,
+                    color: _backend != null && !_backend!.isClosed
+                        ? Colors.blue
+                        : Colors.grey,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _backend is MonitorShellBackend
+                          ? 'Monitor Agent · restricted account'
+                          : _client != null && !_client!.isClosed
+                          ? 'SSH · ${spi.sshOn?.user ?? "configured user"}'
+                          : 'Not connected',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _terminalTheme.foreground,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _tejumOpenFiles(),
+                    child: Icon(
+                      Icons.folder_outlined,
+                      size: 18,
+                      color: _terminalTheme.foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         Expanded(child: terminalContent),
         if (isMobile &&
             widget.args.spi != null &&
-            Stores.setting.tejumTerminalTools.fetch())
+            Stores.setting.tejumTerminalTools.fetch() &&
+            !Stores.setting.tejumTerminalFull.fetch())
           Material(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: _isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
+                  IconButton(
+                    tooltip: 'Terminal appearance',
+                    icon: const Icon(Icons.tune),
+                    onPressed: openTerminalAppearance,
+                  ),
                   TextButton.icon(
                     onPressed: () => _showAskAiPanel(),
                     icon: const Icon(Icons.auto_awesome),
@@ -938,13 +1020,163 @@ class SSHPageState extends ConsumerState<SSHPage>
         // Under the terminal and above the keys, which are the `Scaffold`'s
         // bottom bar. With no keys under it — a desktop, or a phone with the
         // lot hidden — it keeps clear of the home indicator itself.
-        if (widget.args.spi case final spi?)
-          TerminalMetricsBar(
-            serverId: spi.id,
-            bottomInset: _virtKeysHeight == 0 ? _media.padding.bottom : 0,
-          ),
+        if (!Stores.setting.tejumTerminalFull.fetch())
+          if (widget.args.spi case final spi?)
+            TerminalMetricsBar(
+              serverId: spi.id,
+              bottomInset: _virtKeysHeight == 0 ? _media.padding.bottom : 0,
+            ),
       ],
     );
+  }
+
+  void _tejumOpenFiles() {
+    final spi = widget.args.spi;
+    if (spi == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        builder: (_) => ServerFilePage(args: SftpPageArgs(spi: spi)),
+      ),
+    );
+  }
+
+  Future<void> openTerminalAppearance() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => TejumTerminalAppearance(serverId: widget.args.spi?.id),
+    );
+    if (mounted)
+      setState(() {
+        _initStoredCfg();
+        _updateVirtKeysHeight();
+      });
+  }
+
+  Future<void> openCommandComposer() async {
+    if (_tejumAiOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tejumAiOpen = true);
+    var command = '';
+    var askAgent = false;
+    const suggestions = [
+      'uptime',
+      'free -h',
+      'df -h',
+      'df -i',
+      'lsblk',
+      'ip addr',
+      'ss -tuln',
+      'systemctl --failed',
+      'docker ps',
+      'journalctl -p err -n 50 --no-pager',
+    ];
+    final controller = TextEditingController();
+    try {
+      final accepted = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                MediaQuery.viewInsetsOf(ctx).bottom + 12,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Command composer',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'Type a command or use your keyboard microphone. Review before inserting.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Command or task',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (value) => update(() => command = value),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final suggestion
+                          in suggestions
+                              .where(
+                                (value) =>
+                                    command.isEmpty ||
+                                    value.toLowerCase().contains(
+                                      command.trim().toLowerCase(),
+                                    ),
+                              )
+                              .take(5))
+                        ActionChip(
+                          label: Text(suggestion),
+                          onPressed: () => update(() {
+                            command = suggestion;
+                            controller.text = suggestion;
+                          }),
+                        ),
+                    ],
+                  ),
+                  if (widget.args.spi != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Ask AI to suggest a command'),
+                      onPressed: command.trim().isEmpty
+                          ? null
+                          : () {
+                              askAgent = true;
+                              Navigator.pop(ctx, true);
+                            },
+                    ),
+                  FilledButton(
+                    onPressed:
+                        command.trim().isEmpty ||
+                            command.contains(RegExp(r'[\x00-\x1F\x7F]'))
+                        ? null
+                        : () => Navigator.pop(ctx, true),
+                    child: const Text('Insert for review'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (accepted != true || !mounted) return;
+    } finally {
+      controller.dispose();
+      if (mounted) setState(() => _tejumAiOpen = false);
+    }
+    if (!mounted) return;
+    if (askAgent) {
+      final spi = widget.args.spi;
+      if (spi == null) return;
+      final scope = AgentScope.terminal(spi.id);
+      AgentChats.startNew(scope);
+      Composer.draftScope = scope;
+      Composer.draft.value =
+          'Suggest a shell command for this task. Explain it and its risks. Do not execute any tools or commands. Task: $command';
+      await _showAskAiPanel();
+    } else if (!command.contains(RegExp(r'[\x00-\x1F\x7F]'))) {
+      _insertAiCommand(command);
+    }
   }
 
   Future<void> _tejumCommandFinder() async {
@@ -961,6 +1193,14 @@ class SSHPageState extends ConsumerState<SSHPage>
       'ps aux --sort=-%mem': 'Processes by memory (GNU/Linux)',
       'docker ps': 'Running Docker containers',
       'who': 'Logged-in users',
+    };
+    final recent = Stores.setting.tejumRecentDiagnostics
+        .fetch()
+        .where(catalog.containsKey)
+        .toList();
+    final ordered = <String, String>{
+      for (final cmd in recent) cmd: catalog[cmd]!,
+      ...catalog,
     };
     var query = '';
     final selected = await showModalBottomSheet<String>(
@@ -989,7 +1229,7 @@ class SSHPageState extends ConsumerState<SSHPage>
                   Expanded(
                     child: ListView(
                       children: [
-                        for (final entry in catalog.entries.where(
+                        for (final entry in ordered.entries.where(
                           (e) => '${e.key} ${e.value}'.toLowerCase().contains(
                             query,
                           ),
@@ -1009,7 +1249,12 @@ class SSHPageState extends ConsumerState<SSHPage>
         ),
       ),
     );
-    if (selected != null && mounted) _insertAiCommand(selected);
+    if (selected != null && mounted && catalog.containsKey(selected)) {
+      Stores.setting.tejumRecentDiagnostics.put(
+        [selected, ...recent.where((cmd) => cmd != selected)].take(12).toList(),
+      );
+      _insertAiCommand(selected);
+    }
   }
 
   Future<void> _tejumSearchOutput() async {
@@ -1121,6 +1366,16 @@ class SSHPageState extends ConsumerState<SSHPage>
 
   List<Widget> _buildAppBarActions() {
     final actions = <Widget>[
+      IconButton(
+        onPressed: openTerminalAppearance,
+        tooltip: 'Terminal appearance',
+        icon: const Icon(Icons.tune),
+      ),
+      IconButton(
+        onPressed: openCommandComposer,
+        tooltip: 'Command composer',
+        icon: const Icon(Icons.edit_note),
+      ),
       // A link that dropped is noticed by the terminal, but a link that is
       // alive-looking and dead — a half-open socket, a NAT that gave up, a
       // server that stopped answering — is not. This is the reconnect the
@@ -1447,10 +1702,9 @@ class SSHPageState extends ConsumerState<SSHPage>
   /// coming back from the background raised the keyboard over whatever the
   /// user was actually reading.
   bool get _isVisibleSessionPage {
-    if (widget.args.notFromTab) {
-      final route = ModalRoute.of(context);
-      return route?.isCurrent ?? true;
-    }
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == false) return false;
+    if (widget.args.notFromTab) return true;
     if (widget.args.visibleListenable?.value != true) return false;
     return ref.read(currentHomeTabProvider) == widget.args.homeTab;
   }
@@ -1464,7 +1718,7 @@ class SSHPageState extends ConsumerState<SSHPage>
   /// can finish while the user is on another tab or in another shell; the
   /// keyboard then came up over whatever they were reading.
   void _focusTerminal({bool keyboard = true}) {
-    if (!mounted || !_isVisibleSessionPage) return;
+    if (!mounted || _tejumAiOpen || !_isVisibleSessionPage) return;
     widget.args.focusNode?.requestFocus();
     if (keyboard) _termKey.currentState?.requestKeyboard();
   }

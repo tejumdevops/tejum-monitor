@@ -17,6 +17,7 @@ import 'package:server_box/view/page/server/card/notices.dart';
 import 'package:server_box/view/page/server/card/shape_cross.dart';
 import 'package:server_box/view/page/server/card/sizes.dart';
 import 'package:server_box/view/page/server/card/title.dart';
+import 'package:server_box/view/page/server/card/tejum_dashboard.dart';
 import 'package:server_box/view/page/server/metric_row.dart';
 import 'package:server_box/view/page/server/state_ui.dart';
 
@@ -157,41 +158,36 @@ class ServerCard extends StatelessWidget {
       ];
       final dense = settings.tejumDense.fetch();
       final style = settings.tejumCardStyle.fetch();
+      final accent = tejumServerAccent(srv.spi.id);
       return Card(
-        color: style == 'tinted'
-            ? Theme.of(context).colorScheme.primaryContainer
-                  .withValues(alpha: .35)
-            : null,
-        elevation: style == 'outline' ? 0 : null,
+        color: style == 'tinted' ? accent.withValues(alpha: .08) : null,
+        elevation: style == 'outline' ? 0 : 1,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: style == 'outline'
               ? BorderSide(color: Theme.of(context).colorScheme.outlineVariant)
               : BorderSide.none,
         ),
-        margin: EdgeInsets.symmetric(horizontal: 4, vertical: dense ? 3 : 6),
+        margin: EdgeInsets.symmetric(horizontal: 4, vertical: dense ? 2 : 4),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            padding: EdgeInsets.all(dense ? 9 : 14),
+            padding: EdgeInsets.all(dense ? 8 : 11),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Container(
-                      width: 40,
-                      height: 40,
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF2563EB).withValues(alpha: .14),
+                        color: accent.withValues(alpha: .14),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
-                        Icons.dns_outlined,
-                        color: Color(0xFF2563EB),
-                      ),
+                      child: Icon(Icons.dns_outlined, color: accent, size: 19),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -200,7 +196,7 @@ class ServerCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -217,57 +213,104 @@ class ServerCard extends StatelessWidget {
                     const Icon(Icons.chevron_right),
                   ],
                 ),
-                const SizedBox(height: 14),
-                for (final m in metrics) ...[
-                  Row(
-                    children: [
-                      Icon(m.icon, size: 16, color: _tejumMetricColor(m.kind)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          m.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        m.value,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  if (m.percent != null &&
-                      settings.tejumGraphStyle.fetch() == 'ring')
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: CircularProgressIndicator(
-                          value: m.percent!.clamp(0.0, 1.0).toDouble(),
-                          strokeWidth: 4,
-                          color: _tejumMetricColor(m.kind),
-                        ),
-                      ),
-                    ),
-                  if (m.percent != null &&
-                      settings.tejumGraphStyle.fetch() == 'bar')
-                    LinearProgressIndicator(
-                      value: m.percent?.clamp(0.0, 1.0).toDouble() ?? 0,
-                      color: _tejumMetricColor(m.kind),
-                      minHeight: 6,
-                      backgroundColor: _tejumMetricColor(m.kind)
-                          .withValues(alpha: .12),
-                    ),
-                  SizedBox(height: dense ? 4 : 9),
-                ],
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: onTap,
-                    child: const Text('Server details'),
-                  ),
+                SizedBox(height: dense ? 6 : 9),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 250 ? 2 : 1;
+                    const gap = 10.0;
+                    final width =
+                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: dense ? 6 : 9,
+                      children: [
+                        for (final m in metrics)
+                          SizedBox(
+                            width: width,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      m.icon,
+                                      size: 13,
+                                      color: _tejumMetricColor(m.kind),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        m.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        m.value,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: (m.percent ?? 0) >= .95
+                                              ? Theme.of(context)
+                                                    .colorScheme
+                                                    .error
+                                              : (m.percent ?? 0) >= .85
+                                              ? const Color(0xFFB45309)
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                    if (m.percent != null &&
+                                        settings.tejumGraphStyle.fetch() ==
+                                            'ring')
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 4),
+                                        child: SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            value: m.percent!
+                                                .clamp(0.0, 1.0)
+                                                .toDouble(),
+                                            strokeWidth: 2.5,
+                                            color: _tejumMetricColor(m.kind),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                if (settings.tejumShowTrends.fetch())
+                                  TejumTrend(
+                                    samples: m.samples,
+                                    times: m.times,
+                                    color: _tejumMetricColor(m.kind),
+                                  ),
+                                if (m.percent != null &&
+                                    settings.tejumGraphStyle.fetch() ==
+                                        'bar') ...[
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: m.percent!
+                                        .clamp(0.0, 1.0)
+                                        .toDouble(),
+                                    color: _tejumMetricColor(m.kind),
+                                    minHeight: 4,
+                                    borderRadius: BorderRadius.circular(4),
+                                    backgroundColor: _tejumMetricColor(m.kind)
+                                        .withValues(alpha: .12),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

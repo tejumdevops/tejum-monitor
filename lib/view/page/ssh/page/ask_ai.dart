@@ -86,60 +86,80 @@ extension _AskAi on SSHPageState {
     Widget panel(BuildContext panelContext) =>
         _AskAiPanel(scope: scope, serverName: spi.name);
 
-    if (placement == AskAiPanelPlacement.bottomSheet) {
-      // The panel is its own surface, so it carries the grip.
-      await showResizableSheet<void>(
-        context,
-        showGrip: false,
-        backgroundColor: Colors.transparent,
-        builder: panel,
-      );
-      return;
-    }
-
-    await showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black38,
-      transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (dialogContext, _, _) {
-        final availableWidth = MediaQuery.sizeOf(dialogContext).width;
-        final dialogWidth = (availableWidth * 0.55)
-            .clamp(480.0, 620.0)
-            .clamp(0.0, availableWidth)
-            .toDouble();
-        return SafeArea(
-          // The dialog does not make room for the keyboard; the sheet sits
-          // on it.
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(dialogContext).bottom,
-            ),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: SizedBox(width: dialogWidth, child: panel(dialogContext)),
+    if (_tejumAiOpen) return;
+    final hadFocus = widget.args.focusNode?.hasFocus ?? false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tejumAiOpen = true);
+    try {
+      if (placement == AskAiPanelPlacement.bottomSheet) {
+        await Navigator.of(context, rootNavigator: true).push<void>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (ctx) => Scaffold(
+              resizeToAvoidBottomInset: true,
+              body: SafeArea(child: panel(ctx)),
             ),
           ),
         );
-      },
-      transitionBuilder: (transitionContext, animation, _, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        // In from the edge it sits against, or only faded in where the device
-        // has asked for less movement.
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset(transitionContext.reduceMotion ? 0 : 1, 0),
-            end: Offset.zero,
-          ).animate(curved),
-          child: FadeTransition(opacity: curved, child: child),
-        );
-      },
-    );
+        return;
+      }
+
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: MaterialLocalizations.of(context)
+            .modalBarrierDismissLabel,
+        barrierColor: Colors.black38,
+        transitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (dialogContext, _, _) {
+          final availableWidth = MediaQuery.sizeOf(dialogContext).width;
+          final dialogWidth = (availableWidth * 0.55)
+              .clamp(480.0, 620.0)
+              .clamp(0.0, availableWidth)
+              .toDouble();
+          return SafeArea(
+            // The dialog does not make room for the keyboard; the sheet sits
+            // on it.
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(dialogContext).bottom,
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SizedBox(
+                  width: dialogWidth,
+                  child: panel(dialogContext),
+                ),
+              ),
+            ),
+          );
+        },
+        transitionBuilder: (transitionContext, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          // In from the edge it sits against, or only faded in where the device
+          // has asked for less movement.
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: Offset(transitionContext.reduceMotion ? 0 : 1, 0),
+              end: Offset.zero,
+            ).animate(curved),
+            child: FadeTransition(opacity: curved, child: child),
+          );
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _tejumAiOpen = false);
+        if (hadFocus)
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _focusTerminal(keyboard: false);
+          });
+      }
+    }
   }
 
   void _insertAiCommand(String command) {
@@ -152,6 +172,10 @@ extension _AskAi on SSHPageState {
     AskAiCommand proposal, {
     Future<void>? cancel,
   }) async {
+    final backend = _backend;
+    if (backend is MonitorShellBackend && !backend.isClosed) {
+      return _runMonitorAiCommand(backend, proposal, cancel: cancel);
+    }
     final client = _client;
     if (client == null || client.isClosed) {
       throw const SSHErr(
@@ -204,6 +228,72 @@ extension _AskAi on SSHPageState {
     } finally {
       timer.cancel();
       _aiCommandStops.remove(stop);
+    }
+  }
+
+  // Use only the credential of the active monitor shell. Never fall back
+  // to a more privileged SSH account for an approved agent command.
+  Future<AskAiCommandResult> _runMonitorAiCommand(
+    MonitorShellBackend backend,
+    AskAiCommand proposal, {
+    Future<void>? cancel,
+  }) async {
+    final started = DateTime.now();
+    final stop = Completer<void>();
+    _aiCommandStops.add(stop);
+    final client = MonitorHttpClient(backend.monitor);
+    var timedOut = false;
+    final timer = Timer(const Duration(minutes: 5), () {
+      timedOut = true;
+      if (!stop.isCompleted) stop.complete();
+    });
+    unawaited(
+      cancel?.then((_) {
+        if (!stop.isCompleted) stop.complete();
+      }),
+    );
+    try {
+      if (stop.isCompleted) {
+        return AskAiCommandResult(
+          command: proposal.command,
+          stdout: '',
+          stderr: '',
+          duration: DateTime.now().difference(started),
+          cancelled: true,
+        );
+      }
+      final result = await Future.any([
+        client.exec(proposal.command).then<AskAiCommandResult>((output) {
+          final limited = _limitAiCommandOutput(output.stdout, output.stderr);
+          return AskAiCommandResult(
+            command: proposal.command,
+            stdout: limited.stdout,
+            stderr: limited.stderr,
+            exitCode: output.exitCode,
+            duration: DateTime.now().difference(started),
+            timedOut: output.timedOut,
+            truncated: limited.truncated || output.truncated,
+          );
+        }),
+        stop.future.then((_) {
+          // The HTTP endpoint does not acknowledge remote cancellation.
+          Toast.show(l10n.agentCommandMayStillRun);
+          return AskAiCommandResult(
+            command: proposal.command,
+            stdout: '',
+            stderr: 'Remote cancellation is not confirmed.',
+            duration: DateTime.now().difference(started),
+            cancelled: !timedOut,
+            timedOut: timedOut,
+            mayStillRun: true,
+          );
+        }),
+      ]);
+      return result;
+    } finally {
+      timer.cancel();
+      _aiCommandStops.remove(stop);
+      client.dispose();
     }
   }
 

@@ -46,7 +46,7 @@ import 'package:xterm/ui.dart' show TerminalPredictionOverlay;
 /// [granted] is a hint from the status poller. The terminal fetches current
 /// capabilities itself when it opens a new connection.
 bool serverShellUsesAgent(Spi spi, MonitorAccess? granted) {
-  if (spi.monitorOn == null) return false;
+  if (spi.sshOn != null || spi.monitorOn == null) return false;
   if (spi.transport != ServerTransport.monitorHttp) return false;
   return granted?.ok == true;
 }
@@ -324,7 +324,9 @@ class TerminalSession {
 
     var currentGrant = granted;
     final monitor = server.monitor;
-    if (server.transport == ServerTransport.monitorHttp && monitor != null) {
+    if (server.sshOn == null &&
+        server.transport == ServerTransport.monitorHttp &&
+        monitor != null) {
       final client = MonitorHttpClient(monitor);
       try {
         currentGrant = (await client.capabilities()).access;
@@ -866,9 +868,8 @@ class TerminalSession {
   void _listen(Stream<ShellOutput>? stream) {
     if (stream == null) return;
     final decoded = StringBuffer();
-    ByteConversionSink decoder() => const Utf8Decoder(
-      allowMalformed: true,
-    ).startChunkedConversion(StringConversionSink.fromStringSink(decoded));
+    ByteConversionSink decoder() => const Utf8Decoder(allowMalformed: true)
+        .startChunkedConversion(StringConversionSink.fromStringSink(decoded));
     var utf8Sink = decoder();
     String take() {
       final text = decoded.toString();

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_lib/fl_lib.dart';
@@ -127,13 +128,43 @@ abstract final class TerminalLook {
   static const minLineHeight = 1.0;
   static const maxLineHeight = 2.0;
 
-  static TerminalStyle styleOf(BuildContext context) {
+  static Map<String, dynamic> profiles() {
+    try {
+      return Map<String, dynamic>.from(
+        jsonDecode(Stores.setting.tejumTerminalProfiles.fetch()) as Map,
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Map<String, dynamic> profile(String? id) {
+    final raw = profiles()[id];
+    return raw is Map ? Map<String, dynamic>.from(raw) : {};
+  }
+
+  static void saveProfile(String id, Map<String, dynamic>? value) {
+    final all = profiles();
+    if (value == null) {
+      all.remove(id);
+    } else {
+      all[id] = value;
+    }
+    Stores.setting.tejumTerminalProfiles.put(jsonEncode(all));
+  }
+
+  static TerminalStyle styleOf(BuildContext context, {String? serverId}) {
     final family = Stores.setting.fontPath.fetch().getFileName();
-    final size = Stores.setting.termFontSize.fetch();
-    final height = Stores.setting.termLineHeight.fetch().clamp(
-      minLineHeight,
-      maxLineHeight,
-    );
+    final size =
+        (profile(serverId)['size'] as num?)
+            ?.toDouble()
+            .clamp(10.0, 24.0)
+            .toDouble() ??
+        Stores.setting.termFontSize.fetch();
+    final height =
+        ((profile(serverId)['height'] as num?)?.toDouble() ??
+                Stores.setting.termLineHeight.fetch())
+            .clamp(minLineHeight, maxLineHeight);
     final style = TerminalStyle.fromTextStyle(
       TextStyle(fontFamily: family, fontSize: size, height: height),
     );
@@ -154,16 +185,44 @@ abstract final class TerminalLook {
 
   /// The terminal's own theme setting, falling back to the app's and then to
   /// what the system asked for.
-  static bool isDark(BuildContext context) =>
-      switch (Stores.setting.termTheme.fetch()) {
+  static bool isDark(BuildContext context, {String? serverId}) =>
+      switch (TerminalThemeMode.values
+          .where((m) => m.name == profile(serverId)['theme'])
+          .firstOrNull ??
+      Stores.setting.termTheme.fetch()) {
         TerminalThemeMode.light => false,
         TerminalThemeMode.dark => true,
         TerminalThemeMode.followApp => context.isDark,
       };
 
-  static TerminalTheme themeOf(BuildContext context) {
-    final theme = isDark(context) ? TerminalThemes.dark : TerminalThemes.light;
-    return theme.copyWith(selectionCursor: UIs.primaryColor);
+  static TerminalTheme themeOf(BuildContext context, {String? serverId}) {
+    final theme = isDark(context, serverId: serverId)
+        ? TerminalThemes.dark
+        : TerminalThemes.light;
+    if (!isDark(context, serverId: serverId))
+      return theme.copyWith(selectionCursor: UIs.primaryColor);
+    return switch (profile(serverId)['palette'] ??
+        Stores.setting.tejumTerminalPalette.fetch()) {
+      'black' => theme.copyWith(
+        background: Colors.black,
+        foreground: const Color(0xFFE5E7EB),
+      ),
+      'matrix' => theme.copyWith(
+        background: const Color(0xFF080E0A),
+        foreground: const Color(0xFF86EFAC),
+        cursor: const Color(0xFF86EFAC),
+      ),
+      'amber' => theme.copyWith(
+        background: const Color(0xFF17120B),
+        foreground: const Color(0xFFFCD68A),
+        cursor: const Color(0xFFFCD68A),
+      ),
+      _ => theme.copyWith(
+        background: const Color(0xFF111827),
+        foreground: const Color(0xFFE2E8F0),
+        cursor: const Color(0xFF93C5FD),
+      ),
+    };
   }
 }
 
@@ -187,7 +246,8 @@ abstract final class TerminalFont {
     }
     bool ok;
     try {
-      if (!await File(path).exists()) throw FileSystemException('missing', path);
+      if (!await File(path).exists())
+        throw FileSystemException('missing', path);
       await FontUtils.loadFrom(path);
       ok = true;
     } catch (e, s) {
@@ -197,4 +257,3 @@ abstract final class TerminalFont {
     if (load == _loads) failed.value = !ok;
   }
 }
-

@@ -11,14 +11,7 @@ import 'package:server_box/data/terminal/terminal_source.dart';
 import 'package:server_box/data/terminal/virtual_key_support.dart';
 import 'package:server_box/view/page/storage/server_file.dart';
 
-/// What the order in the server editor actually decides.
-///
-/// A server carrying both transports can be reached either way, so for every
-/// feature both of them can serve, the one the user put first is the one that
-/// serves it. That used to be true of status and commands only: the terminal
-/// and the file browser each had a rule of their own that came down to "SSH
-/// wins wherever it exists", so a server dragged agent-first kept both of them
-/// on sshd and nothing said why.
+/// Monitoring preference is independent of SSH-first administrative access.
 void main() {
   const monitor = MonitorHttpCredential(addr: 'https://agent:3770');
   const ssh = SshCredential(ip: 'host', port: 22, user: 'root', pwd: 'p');
@@ -37,10 +30,13 @@ void main() {
   );
 
   group('the shell', () {
-    test('goes to the agent when the agent leads and grants one', () {
-      final spi = server(prefer: ServerTransport.monitorHttp);
-      expect(serverShellUsesAgent(spi, full), isTrue);
-    });
+    test(
+      'uses SSH for administration even when monitoring prefers the agent',
+      () {
+        final spi = server(prefer: ServerTransport.monitorHttp);
+        expect(serverShellUsesAgent(spi, full), isFalse);
+      },
+    );
 
     test('goes to SSH when SSH leads, however the agent is configured', () {
       final spi = server(prefer: ServerTransport.ssh);
@@ -78,7 +74,7 @@ void main() {
     );
 
     test('is gone when the shell is the agent PTY', () {
-      expect(tmuxOn(server(prefer: ServerTransport.monitorHttp), full), isFalse);
+      expect(tmuxOn(server(withSsh: false), full), isFalse);
     });
 
     test('is there when the shell is SSH', () {
@@ -102,9 +98,9 @@ void main() {
   });
 
   group('the file browser', () {
-    test('uses the agent when the agent leads and has its file API', () {
+    test('uses SFTP even when monitoring prefers the agent', () {
       final spi = server(prefer: ServerTransport.monitorHttp);
-      expect(serverFilesUseAgent(spi, full), isTrue);
+      expect(serverFilesUseAgent(spi, full), isFalse);
     });
 
     test('uses SFTP when SSH leads', () {
@@ -121,8 +117,7 @@ void main() {
       // configured — asking it here put the agent's page in front of a server
       // whose agent serves no files.
       expect(
-        ServerCapabilities.ofSpi(spi, granted: MonitorAccess.none)
-            .files,
+        ServerCapabilities.ofSpi(spi, granted: MonitorAccess.none).files,
         isTrue,
       );
     });
@@ -148,19 +143,22 @@ void main() {
   group('a command', () {
     // `ensureExec` already followed the order; this is the assertion that the
     // three now agree, which is the whole point of the change.
-    test('goes the same way the shell and the files do', () {
-      for (final prefer in ServerTransport.values) {
-        final spi = server(prefer: prefer);
-        final leads = ServerConnectCredential.fromSpi(spi);
-        final agentLeads = leads is ServerConnectCredentialMonitorHttp;
-        expect(
-          agentLeads,
-          prefer == ServerTransport.monitorHttp,
-          reason: 'exec follows $prefer',
-        );
-        expect(serverShellUsesAgent(spi, full), agentLeads);
-        expect(serverFilesUseAgent(spi, full), agentLeads);
-      }
-    });
+    test(
+      'preserves monitoring preference independently of shell and files',
+      () {
+        for (final prefer in ServerTransport.values) {
+          final spi = server(prefer: prefer);
+          final leads = ServerConnectCredential.fromSpi(spi);
+          final agentLeads = leads is ServerConnectCredentialMonitorHttp;
+          expect(
+            agentLeads,
+            prefer == ServerTransport.monitorHttp,
+            reason: 'exec follows $prefer',
+          );
+          expect(serverShellUsesAgent(spi, full), isFalse);
+          expect(serverFilesUseAgent(spi, full), isFalse);
+        }
+      },
+    );
   });
 }
