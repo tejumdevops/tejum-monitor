@@ -49,11 +49,34 @@ Widget _buildHomeWithWindowFrame() {
   return VirtualWindowFrame(title: BuildData.name, child: const HomePage());
 }
 
-ThemeData _theme({Color? seed, Brightness? brightness}) => buildAppTheme(
-  AppThemeSource.current(),
-  seed: seed,
-  brightness: brightness,
-);
+ThemeData _theme({Color? seed, Brightness? brightness}) {
+  final source = AppThemeSource.current();
+  final theme = buildAppTheme(source, seed: seed, brightness: brightness);
+  if (ThemePackages.preview.value != null ||
+      ThemePackages.activeTheme != null ||
+      source.seed != 0xFF880E4F && source.seed != 0xFF2563EB)
+    return theme;
+  if (brightness == Brightness.dark) return theme;
+  final scheme = theme.colorScheme.copyWith(
+    primary: const Color(0xFF2563EB),
+    onPrimary: const Color(0xFFFFFFFF),
+    secondary: const Color(0xFF7C3AED),
+    onSecondary: const Color(0xFFFFFFFF),
+    tertiary: const Color(0xFFC72D61),
+    onTertiary: const Color(0xFFFFFFFF),
+    surface: const Color(0xFFFFFFFF),
+  );
+  return theme.copyWith(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: source.hasBackground
+        ? null
+        : const Color(0xFFF5F8FF),
+    cardTheme: theme.cardTheme.copyWith(
+      color: const Color(0xFFFFFFFF),
+      elevation: 1,
+    ),
+  );
+}
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});

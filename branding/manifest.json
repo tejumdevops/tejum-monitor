@@ -1,0 +1,27 @@
+{
+  "app-icon.png": {
+    "width": 1254,
+    "height": 1254,
+    "mode": "RGB"
+  },
+  "adaptive-foreground.png": {
+    "width": 1254,
+    "height": 1254,
+    "mode": "RGBA"
+  },
+  "wordmark.png": {
+    "width": 2172,
+    "height": 724,
+    "mode": "RGBA"
+  },
+  "splash-screen.png": {
+    "width": 941,
+    "height": 1672,
+    "mode": "RGB"
+  },
+  "feature-graphic.png": {
+    "width": 1794,
+    "height": 876,
+    "mode": "RGB"
+  }
+}

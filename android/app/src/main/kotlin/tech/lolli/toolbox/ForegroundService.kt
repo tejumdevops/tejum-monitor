@@ -67,7 +67,7 @@ class ForegroundService : Service() {
             if (intent?.action == ACTION_STOP_FOREGROUND) {
                 val stopAllIntent = Intent("tech.lolli.toolbox.STOP_ALL_CONNECTIONS")
                     .setPackage(packageName)
-                sendBroadcast(stopAllIntent, "tech.lolli.toolbox.permission.INTERNAL_BROADCAST")
+                sendBroadcast(stopAllIntent, "cloud.tejum.monitor.permission.INTERNAL_BROADCAST")
                 // A transfer is not a session to end, and it needs the process
                 // kept out of the freezer; Dart stops the service once it is done.
                 if (TransferNotification.active) return START_STICKY

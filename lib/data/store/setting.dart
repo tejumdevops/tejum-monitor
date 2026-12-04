@@ -29,6 +29,15 @@ List<String> _virtKeyNames(Object? raw) =>
 class SettingStore extends SqliteStore with ThemeSettings {
   SettingStore([super.storeName = 'setting']);
 
+  @override
+  late final colorSeed = propertyDefault('primaryColor', 0xFF2563EB);
+
+  @override
+  late final themeMode = propertyDefault('themeMode', 1);
+
+  @override
+  late final appCardRadius = propertyDefault('appCardRadius', 18.0);
+
   /// The registered default `'setting'` store when initialized, otherwise a
   /// fresh instance over the open database for standalone migrations and tests.
   static SettingStore resolve() {
@@ -497,11 +506,18 @@ class SettingStore extends SqliteStore with ThemeSettings {
       {'enabled': bool enabled, 'path': String path, 'listen': String listen} =>
         (enabled: enabled, path: path, listen: listen),
       // TODO(migration): remove after builds with loopback-only MCP settings retire.
-      {'enabled': bool enabled, 'path': String path} when !raw.containsKey('listen') =>
+      {'enabled': bool enabled, 'path': String path}
+          when !raw.containsKey('listen') =>
         (enabled: enabled, path: path, listen: '127.0.0.1:49762'),
       _ => null,
     },
-    toObj: (value) => value == null ? null : {'enabled': value.enabled, 'path': value.path, 'listen': value.listen},
+    toObj: (value) => value == null
+        ? null
+        : {
+            'enabled': value.enabled,
+            'path': value.path,
+            'listen': value.listen,
+          },
   );
 
   /// Whether secrets in what the Agent sends a model are replaced first. On

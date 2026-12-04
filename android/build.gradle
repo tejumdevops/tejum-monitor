@@ -16,11 +16,11 @@ subprojects { subproject ->
     subproject.afterEvaluate {
       android.buildTypes.matching { it.name == 'profile' }.all { buildType ->
         buildType.applicationIdSuffix = ".profile"
-        buildTypes.profile.resValue 'string', 'app_name', 'SrvBxP'
+        buildTypes.profile.resValue 'string', 'app_name', 'Tejum Monitor P'
       }
       android.buildTypes.matching { it.name == 'debug' }.all { buildType ->
         buildType.applicationIdSuffix = ".debug"
-        buildTypes.debug.resValue 'string', 'app_name', 'SrvBxD'
+        buildTypes.debug.resValue 'string', 'app_name', 'Tejum Monitor D'
       }
     }
   }
