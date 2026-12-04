@@ -134,7 +134,9 @@ const _kFuncBarInset = kFuncBarInset;
   final entries = serverFuncBtnsFor(srv.spi, srv.agentAccess);
   if (!serverDetailHasContent(srv)) {
     return (
-      entries: [for (final e in entries) (btn: e.btn, available: false, reason: null)],
+      entries: [
+        for (final e in entries) (btn: e.btn, available: false, reason: null),
+      ],
       any: false,
     );
   }
@@ -151,17 +153,16 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
   /// everything that is a table or a one-off reading rather than a value with
   /// a line over time — including what those metrics carry beside their
   /// number, like the processes holding a GPU's memory.
-  late final _cardBuildMap =
-      <ServerDetailCards, Widget? Function(ServerState)>{
-        ServerDetailCards.gpu: _buildGpuView,
-        ServerDetailCards.smart: _buildDiskSmart,
-        ServerDetailCards.sensor: _buildSensors,
-        ServerDetailCards.battery: _buildBatteries,
-        ServerDetailCards.pve: _buildPve,
-        ServerDetailCards.bmc: _buildBmc,
-        ServerDetailCards.webApps: _buildWebApps,
-        ServerDetailCards.custom: _buildCustomCmd,
-      };
+  late final _cardBuildMap = <ServerDetailCards, Widget? Function(ServerState)>{
+    ServerDetailCards.gpu: _buildGpuView,
+    ServerDetailCards.smart: _buildDiskSmart,
+    ServerDetailCards.sensor: _buildSensors,
+    ServerDetailCards.battery: _buildBatteries,
+    ServerDetailCards.pve: _buildPve,
+    ServerDetailCards.bmc: _buildBmc,
+    ServerDetailCards.webApps: _buildWebApps,
+    ServerDetailCards.custom: _buildCustomCmd,
+  };
 
   late Size _size;
 
@@ -219,6 +220,7 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
 
   /// The window the chart draws, and what has been fetched for it.
   HistoryRange _range = HistoryRange.live;
+
   /// What a range answered, and when it was asked.
   ///
   /// The instant is what the axis is anchored to: a window kept for the length
@@ -320,9 +322,7 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
     // sources without ServerCapabilities.storedHistory (i.e. SSH), which
     // simply accumulate from here on.
     unawaited(
-      ref
-          .read(serverProvider(widget.args.spi.id).notifier)
-          .seedHistory(),
+      ref.read(serverProvider(widget.args.spi.id).notifier).seedHistory(),
     );
   }
 
@@ -347,10 +347,11 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
       // when that is edited rather than on every poll.
       appBar: PreferredSize(
         preferredSize: CustomAppBar.calcPreferredSize(),
-        child: BuiltFrom(
-          [srv.spi, PaneScope.closeDetailOf(context) != null, context.isDark],
-          builder: (_) => _buildAppBar(srv),
-        ),
+        child: BuiltFrom([
+          srv.spi,
+          PaneScope.closeDetailOf(context) != null,
+          context.isDark,
+        ], builder: (_) => _buildAppBar(srv)),
       ),
       // The tab's body carries this already, and a page pushed on its own is
       // outside that. It was a scaler handed to five of this page's texts
@@ -404,59 +405,59 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
     return _hosted(
       srv,
       Stack(
-          children: [
-            LayoutBuilder(
-              builder: (_, cons) => byWidth.putIfAbsent(
-                // Of the room this page has, not of the window: inside a pane
-                // it is the pane that has to hold two columns.
-                cons.maxWidth >= ServerCardSizes.columnsWidth,
-                () => _buildReadings(
-                  srv,
-                  logo: logo,
-                  cards: cards,
-                  bottomInset: buildFuncs ? _kFuncBarInset : 0,
-                  noAccess: noAccess,
-                  wide: cons.maxWidth >= ServerCardSizes.columnsWidth,
-                ),
+        children: [
+          LayoutBuilder(
+            builder: (_, cons) => byWidth.putIfAbsent(
+              // Of the room this page has, not of the window: inside a pane
+              // it is the pane that has to hold two columns.
+              cons.maxWidth >= ServerCardSizes.columnsWidth,
+              () => _buildReadings(
+                srv,
+                logo: logo,
+                cards: cards,
+                bottomInset: buildFuncs ? _kFuncBarInset : 0,
+                noAccess: noAccess,
+                wide: cons.maxWidth >= ServerCardSizes.columnsWidth,
               ),
             ),
-            // Pinned above the readings rather than scrolling with them: it is
-            // about the page, and what it says — that the first answer is on
-            // its way — stops being true the moment it arrives.
-            if (serverNeverSampled(srv))
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LinearProgressIndicator(
-                  minHeight: 3,
-                  backgroundColor: Colors.transparent,
-                ),
+          ),
+          // Pinned above the readings rather than scrolling with them: it is
+          // about the page, and what it says — that the first answer is on
+          // its way — stops being true the moment it arrives.
+          if (serverNeverSampled(srv))
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                backgroundColor: Colors.transparent,
               ),
-            // Over the page rather than at the top of it. These act on the
-            // server, not on any one card, so they belong within reach the
-            // whole way down instead of scrolling off after the first chart.
-            //
-            // The tab hosts its own when it hosts this page — see
-            // [ServerDetailPage.bare].
-            if (buildFuncs && !widget.bare)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: HideOnScroll(
-                  controller: _scrollCtrl,
-                  // A third of this page's elements, and about the machine
-                  // rather than about what it is doing: the same buttons on
-                  // every poll.
-                  child: BuiltFrom(
-                    [srv.spi, ...funcBtns],
-                    builder: (_) => ServerFuncBar(spi: srv.spi, btns: funcBtns),
-                  ),
-                ),
+            ),
+          // Over the page rather than at the top of it. These act on the
+          // server, not on any one card, so they belong within reach the
+          // whole way down instead of scrolling off after the first chart.
+          //
+          // The tab hosts its own when it hosts this page — see
+          // [ServerDetailPage.bare].
+          if (buildFuncs && !widget.bare)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: HideOnScroll(
+                controller: _scrollCtrl,
+                // A third of this page's elements, and about the machine
+                // rather than about what it is doing: the same buttons on
+                // every poll.
+                child: BuiltFrom([
+                  srv.spi,
+                  ...funcBtns,
+                ], builder: (_) => ServerFuncBar(spi: srv.spi, btns: funcBtns)),
               ),
-          ],
-        ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -584,6 +585,12 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
       ],
     ];
     final asideItems = <Widget>[
+      if (!wide && serverDetailFuncBtns(srv).any)
+        TejumManagementPanel(
+          spi: srv.spi,
+          entries: serverDetailFuncBtns(srv).entries,
+        ),
+
       // No `_entering` of its own: the column below already carries one, and
       // two nested would compound the movement.
       if (logoAtSide) logo,
@@ -620,23 +627,23 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
             maxWidth: ServerCardSizes.contentMax,
           ),
           child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: metrics,
-                  ),
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: metrics,
+                      ),
+                    ),
+                    UIs.width13,
+                    SizedBox(width: ServerCardSizes.aside, child: aside),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...metrics, UIs.height13, aside],
                 ),
-                UIs.width13,
-                SizedBox(width: ServerCardSizes.aside, child: aside),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [...metrics, UIs.height13, aside],
-            ),
         ),
       ),
     );
@@ -784,17 +791,17 @@ class _ServerDetailPageState extends ConsumerState<ServerDetailPage>
                         // what a 404 reads as: GitHub answers a missing file
                         // with an HTML page, and the decoder has nothing to
                         // say about why.
-                        loadStateChanged: (state) => switch (state
-                            .extendedImageLoadState) {
-                          LoadState.failed => Center(
-                            child: Icon(
-                              Icons.image_not_supported_outlined,
-                              size: height * 0.4,
-                              color: Theme.of(context).disabledColor,
-                            ),
-                          ),
-                          _ => null,
-                        },
+                        loadStateChanged: (state) =>
+                            switch (state.extendedImageLoadState) {
+                              LoadState.failed => Center(
+                                child: Icon(
+                                  Icons.image_not_supported_outlined,
+                                  size: height * 0.4,
+                                  color: Theme.of(context).disabledColor,
+                                ),
+                              ),
+                              _ => null,
+                            },
                       ),
               ),
             ),

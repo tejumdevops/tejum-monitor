@@ -1,5 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
 import 'package:fl_lib/fl_lib.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:server_box/view/widget/nav_rail.dart';
@@ -12,7 +10,7 @@ import 'package:server_box/view/widget/nav_rail.dart';
 /// the pill are M3's own measurements, so the two read the same.
 abstract final class NavBarMetrics {
   /// Above the system's own inset. What `NavigationBar` was given here.
-  static const height = kBottomNavigationBarHeight * 1.1;
+  static const height = kBottomNavigationBarHeight * 1.25;
 
   static const indicatorWidth = 64.0;
   static const indicatorHeight = 32.0;
@@ -93,7 +91,7 @@ class AppNavBar extends StatelessWidget {
     return Material(
       // `NavigationBar`'s own defaults, so a theme that sets nothing sees no
       // change.
-      color: barTheme.backgroundColor ?? scheme.surfaceContainer,
+      color: barTheme.backgroundColor ?? scheme.surface,
       elevation: barTheme.elevation ?? 3,
       shadowColor: barTheme.shadowColor ?? Colors.transparent,
       surfaceTintColor: barTheme.surfaceTintColor ?? Colors.transparent,
@@ -135,9 +133,8 @@ class AppNavBar extends StatelessWidget {
 /// What a selected tab's name is drawn in, from the bar's theme and then M3's.
 TextStyle? _labelStyle(BuildContext context) {
   final theme = Theme.of(context);
-  return NavigationBarTheme.of(
-        context,
-      ).labelTextStyle?.resolve({WidgetState.selected}) ??
+  return NavigationBarTheme.of(context).labelTextStyle
+          ?.resolve({WidgetState.selected}) ??
       theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurface);
 }
 
@@ -146,7 +143,7 @@ Color? _iconColor(BuildContext context, bool selected) {
   final scheme = Theme.of(context).colorScheme;
   final states = {if (selected) WidgetState.selected};
   return NavigationBarTheme.of(context).iconTheme?.resolve(states)?.color ??
-      (selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant);
+      (selected ? scheme.primary : scheme.onSurfaceVariant);
 }
 
 class _NavBarTile extends StatelessWidget {
@@ -180,7 +177,8 @@ class _NavBarTile extends StatelessWidget {
     // The count while there is one, and otherwise the mark while selected —
     // on the pill's corner, the one place the bar has for either. A row of
     // beta tabs is not a row of marks.
-    final corner = item.badge?.call(1) ?? (on > 0.5 ? item.mark?.call(on) : null);
+    final corner =
+        item.badge?.call(1) ?? (on > 0.5 ? item.mark?.call(on) : null);
 
     final pill = SizedBox(
       width: NavBarMetrics.indicatorWidth,
@@ -190,7 +188,8 @@ class _NavBarTile extends StatelessWidget {
           shape: shape,
           color: Color.lerp(
             Colors.transparent,
-            barTheme.indicatorColor ?? theme.colorScheme.secondaryContainer,
+            barTheme.indicatorColor ??
+                theme.colorScheme.primary.withValues(alpha: .14),
             on,
           ),
         ),
@@ -230,18 +229,19 @@ class _NavBarTile extends StatelessWidget {
             pill,
             // Grown in rather than switched on, so the pill rises to make
             // room as the name arrives instead of jumping.
-            SizedBox(height: lerpDouble(0, NavBarMetrics.labelGap, on)),
+            SizedBox(height: NavBarMetrics.labelGap),
             ClipRect(
               child: Align(
-                heightFactor: on,
+                heightFactor: 1,
                 child: Text(
                   item.label,
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: labelStyle?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                     color: labelStyle.color?.withValues(
-                      alpha: (labelStyle.color?.a ?? 1) * on,
+                      alpha: selected ? 1 : .78,
                     ),
                   ),
                 ),

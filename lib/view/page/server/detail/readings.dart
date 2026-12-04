@@ -91,6 +91,8 @@ extension on _ServerDetailPageState {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!wide && srv.conn == ServerConn.finished)
+              _tejumDetailSummary(srv),
             _buildFocusCard(srv, focus, window, wide: wide),
             UIs.height7,
             // The cards bring their own margin, which is what spaces them.
@@ -107,6 +109,102 @@ extension on _ServerDetailPageState {
           ],
         );
       },
+    );
+  }
+
+  Widget _tejumDetailSummary(ServerState srv) {
+    final metrics = serverCardReadings(srv).all.where(
+      (m) =>
+          m.kind == ServerMetricKind.cpu ||
+          m.kind == ServerMetricKind.mem ||
+          m.kind == ServerMetricKind.disk,
+    );
+    final colors = [
+      const Color(0xFF79C9FF),
+      const Color(0xFFD5B5FF),
+      const Color(0xFFFFCB77),
+    ];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF173D91), Color(0xFF6237B0)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Live performance',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (i, metric) in metrics.indexed)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          width: 54,
+                          height: 54,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Positioned.fill(
+                                child: CircularProgressIndicator(
+                                  value:
+                                      metric.percent
+                                          ?.clamp(0.0, 1.0)
+                                          .toDouble() ??
+                                      0,
+                                  strokeWidth: 5,
+                                  color: colors[i % colors.length],
+                                  backgroundColor: Colors.white24,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    metric.value,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          metric.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

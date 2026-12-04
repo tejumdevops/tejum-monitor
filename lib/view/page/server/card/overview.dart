@@ -84,6 +84,8 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
     if (widget.ids.isEmpty) return const SizedBox.shrink();
 
     final totals = _read(ref);
+    if (MediaQuery.sizeOf(context).width < 600)
+      return _tejumOverview(context, totals);
     // Rebuilt with the rest of the strip, which is once per poll: the query is
     // one indexed range over a table capped at a hundred rows per server.
     final events = Stores.connectionStats.recent(
@@ -127,6 +129,96 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _tejumOverview(BuildContext context, _Totals totals) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF173D91), Color(0xFF6237B0)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Infrastructure',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${totals.count} servers  •  ${totals.up} reachable',
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _tejumKpi('CPU', totals.cpu, const Color(0xFF79C9FF)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _tejumKpi('RAM', totals.mem, const Color(0xFFD5B5FF)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _tejumKpi('Disk', totals.disk, const Color(0xFFFFCB77)),
+              ),
+            ],
+          ),
+          if (totals.over != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${totals.over!.$1}: ${totals.over!.$2.label} ${totals.over!.$2.value}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFFFD5A0)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tejumKpi(String label, double? value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: color, fontSize: 12)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value == null ? '—' : '${value.toStringAsFixed(0)}%',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          LinearProgressIndicator(
+            value: value == null ? 0 : (value / 100).clamp(0.0, 1.0).toDouble(),
+            color: color,
+            backgroundColor: Colors.white24,
+            minHeight: 5,
+          ),
+        ],
       ),
     );
   }
@@ -267,9 +359,9 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
                 child: LinearProgressIndicator(
                   value: (one.pct ?? 0) / 100,
                   minHeight: _kBarHeight,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest,
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation(
                     one.over ? StatePalette.warn : color,
                   ),
@@ -459,11 +551,7 @@ class _ServerOverviewState extends ConsumerState<ServerOverview> {
   ///
   /// [opens] is whether there is anything to open onto; without it this is
   /// the dot alone.
-  Widget _more({
-    required ColorScheme scheme,
-    required bool opens,
-    Color? dot,
-  }) {
+  Widget _more({required ColorScheme scheme, required bool opens, Color? dot}) {
     if (!opens) {
       return dot == null ? const SizedBox.shrink() : _Dot(dot);
     }
@@ -585,7 +673,12 @@ _Said _saidOf(ConnectionStat e) {
 }
 
 /// One of the three things a list is using, as a share of what it has.
-typedef _Share = ({ServerMetricKind kind, String short, double? pct, bool over});
+typedef _Share = ({
+  ServerMetricKind kind,
+  String short,
+  double? pct,
+  bool over,
+});
 
 /// What the line says, worked out once.
 class _Totals {

@@ -8,7 +8,6 @@ import 'package:server_box/data/model/app/keybinding.dart';
 import 'package:server_box/data/provider/app/keybindings.dart';
 import 'package:server_box/view/widget/marked_title.dart';
 
-
 /// One row of the settings menu.
 ///
 /// A branch has children and opens; a leaf has a page and selects. Never both:
@@ -45,13 +44,12 @@ final class SettingsNode {
   bool get beta => feature?.beta ?? false;
 
   /// [title] with its mark, for a row that lists this node.
-  Widget titleWidget({TextStyle? style}) =>
-      MarkedTitle(
-        title,
-        style: style,
-        // The same warning as the page's own title carries.
-        mark: feature?.mark(tip: l10n.betaTip),
-      );
+  Widget titleWidget({TextStyle? style}) => MarkedTitle(
+    title,
+    style: style,
+    // The same warning as the page's own title carries.
+    mark: feature?.mark(tip: l10n.betaTip),
+  );
 
   const SettingsNode.leaf({
     required this.id,
@@ -148,9 +146,23 @@ final class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return CardX(
       child: ListTile(
-        leading: node.leading?.call(32) ?? ThemedIcon(node.icon, size: 20),
+        leading:
+            node.leading?.call(32) ??
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: _tejumSettingsColor(node.id).withValues(alpha: .13),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                node.icon,
+                color: _tejumSettingsColor(node.id),
+                size: 22,
+              ),
+            ),
         title: node.titleWidget(
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         subtitle: node.subtitle?.call(),
         trailing: trailing,
@@ -175,7 +187,8 @@ final class SettingsList extends StatelessWidget {
   /// What that field found, in the list's place. Null while nothing is typed.
   final Widget? results;
 
-  const SettingsList({super.key, 
+  const SettingsList({
+    super.key,
     required this.nodes,
     required this.onTap,
     required this.search,
@@ -188,6 +201,42 @@ final class SettingsList extends StatelessWidget {
       key: settingsMenuKey,
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       children: [
+        if (results == null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF173D91), Color(0xFF6237B0)],
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.tune, color: Colors.white, size: 34),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tejum Monitor',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Preferences & configuration',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         Padding(padding: const EdgeInsets.only(bottom: 9), child: search),
         if (results case final results?)
           results
@@ -216,7 +265,8 @@ final class SettingsList extends StatelessWidget {
 /// subjects wide, and the whole point is to reach a page without having to
 /// know which subject somebody filed it under.
 final class SettingsSearchField extends StatelessWidget {
-  const SettingsSearchField({super.key, 
+  const SettingsSearchField({
+    super.key,
     required this.controller,
     required this.focusNode,
     required this.onChanged,
@@ -378,7 +428,8 @@ final class _SettingsMenuRow extends StatelessWidget {
                       fontSize: 11,
                       // With the theme's side bar colors, the row's own; they
                       // may not read against `outline`.
-                      color: bar.textColor != null || bar.selectedTextColor != null
+                      color:
+                          bar.textColor != null || bar.selectedTextColor != null
                           ? fg
                           : scheme.outline,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -412,7 +463,8 @@ final class SettingsMenu extends StatelessWidget {
   /// The field, above the menu it searches.
   final Widget search;
 
-  const SettingsMenu({super.key, 
+  const SettingsMenu({
+    super.key,
     required this.nodes,
     required this.selectedId,
     required this.onSelect,
@@ -467,9 +519,7 @@ final class _SettingsGroupHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final bar = ComponentStyles.of(context).sidebar;
-    final color = compact
-        ? (bar.iconColor ?? scheme.outline)
-        : scheme.outline;
+    final color = compact ? (bar.iconColor ?? scheme.outline) : scheme.outline;
     return Padding(
       padding: compact
           ? EdgeInsets.fromLTRB(9, first ? 4 : 14, 9, 4)
@@ -487,4 +537,15 @@ final class _SettingsGroupHeading extends StatelessWidget {
       ),
     );
   }
+}
+
+Color _tejumSettingsColor(String id) {
+  const colors = [
+    Color(0xFF2563EB),
+    Color(0xFF7C3AED),
+    Color(0xFF0891B2),
+    Color(0xFFDB2777),
+    Color(0xFFB45309),
+  ];
+  return colors[id.codeUnits.fold(0, (a, b) => a + b) % colors.length];
 }

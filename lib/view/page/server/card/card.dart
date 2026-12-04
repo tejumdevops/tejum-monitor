@@ -140,6 +140,114 @@ class ServerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // A line or a tile at rest, which is a shape of its own rather than the
     // card at a smaller size — see [_kShapeCross].
+    if (isMobile &&
+        openness == 0 &&
+        density == ServerListDensity.cards &&
+        srv.conn.name == 'finished' &&
+        selected == null &&
+        !highlighted &&
+        bmcPower == null &&
+        !expanded) {
+      final readings = serverCardReadings(srv).all;
+      final metrics = readings
+          .where(
+            (m) =>
+                m.kind == ServerMetricKind.cpu ||
+                m.kind == ServerMetricKind.mem ||
+                m.kind == ServerMetricKind.disk,
+          )
+          .toList();
+      return Card(
+        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB).withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.dns_outlined,
+                        color: Color(0xFF2563EB),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        srv.spi.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: serverStateDot(srv),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                for (final m in metrics) ...[
+                  Row(
+                    children: [
+                      Icon(m.icon, size: 16, color: _tejumMetricColor(m.kind)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          m.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        m.value,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  LinearProgressIndicator(
+                    value: m.percent?.clamp(0.0, 1.0).toDouble() ?? 0,
+                    color: _tejumMetricColor(m.kind),
+                    minHeight: 6,
+                    backgroundColor: _tejumMetricColor(m.kind)
+                        .withValues(alpha: .12),
+                  ),
+                  const SizedBox(height: 9),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onToggleExpanded,
+                    child: const Text('More metrics'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final shaped = density != ServerListDensity.cards;
     final compact = shaped && openness <= 0;
     final cross = shaped ? _kShapeCross.transform(openness) : 1.0;
@@ -254,6 +362,12 @@ class ServerCard extends StatelessWidget {
     );
   }
 
+  Color _tejumMetricColor(ServerMetricKind kind) => switch (kind) {
+    ServerMetricKind.cpu => const Color(0xFF2563EB),
+    ServerMetricKind.mem => const Color(0xFF7C3AED),
+    _ => const Color(0xFFF59E0B),
+  };
+
   /// How tall a line or a tile is, which is what [ServerCardLine] and
   /// [ServerCardTile] size themselves to.
   double get _compactHeight => switch (density) {
@@ -325,14 +439,14 @@ class ServerCard extends StatelessWidget {
     // hold the readings a picture's height below where the page draws them,
     // which is the jump this box exists to prevent.
     final logoRoom =
-            t > 0 && hasContent && !twoColumns && srv.getLogoUrl(context) != null
+        t > 0 && hasContent && !twoColumns && srv.getLogoUrl(context) != null
         ? (math.min(
                     (pageWidth - 2 * ServerCardSizes.pageSide) *
                         ServerCardSizes.logoHeightRatio,
                     ServerCardSizes.logoMaxHeight,
                   ) +
-              2 * ServerCardSizes.logoPad) *
-            t
+                  2 * ServerCardSizes.logoPad) *
+              t
         : 0.0;
 
     final column = Column(
@@ -458,7 +572,8 @@ class ServerCard extends StatelessWidget {
     final unseenUnfolded =
         others.length -
         readings.shown.where((m) => m.kind != focus?.kind).length;
-    final sweep = (focus == null ? 0 : 1) + rows.length + (foot == null ? 0 : 1);
+    final sweep =
+        (focus == null ? 0 : 1) + rows.length + (foot == null ? 0 : 1);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -659,9 +774,7 @@ class ServerCard extends StatelessWidget {
       // From nothing when folded, where there was nothing: a gap that is
       // there at any openness above 0 and not at 0 is every card under this
       // one moving by it on the first frame of opening.
-      SizedBox(
-        height: lerpDouble(unfolded ? ServerCardSizes.gap : 0, 7, t),
-      ),
+      SizedBox(height: lerpDouble(unfolded ? ServerCardSizes.gap : 0, 7, t)),
       // One card's worth of hairline at rest, and nothing once each row is a
       // card: a line between two separate surfaces is a line about neither.
       // None folded, for the same reason as the gap.

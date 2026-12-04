@@ -397,15 +397,107 @@ extension ServerFuncBtnsBuild on ServerFuncBtns {
   }
 }
 
+/// Full management panel uses the same capability checks and action handlers as the toolbar.
+class TejumManagementPanel extends ConsumerWidget {
+  const TejumManagementPanel({
+    super.key,
+    required this.spi,
+    required this.entries,
+  });
+  final Spi spi;
+  final List<ServerFuncEntry> entries;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = [
+      const Color(0xFF2563EB),
+      const Color(0xFF7C3AED),
+      const Color(0xFF0891B2),
+      const Color(0xFFDB2777),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Server management',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = (constraints.maxWidth - 16) / 3;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (i, entry) in entries.indexed)
+                      SizedBox(
+                        width: width,
+                        child: Material(
+                          color: colors[i % colors.length].withValues(
+                            alpha: .10,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              if (entry.available) {
+                                runServerFunc(entry.btn, spi, context, ref);
+                              } else {
+                                Toast.show(
+                                  entry.reason ??
+                                      l10n.funcUnavailableFmt(entry.btn.toStr),
+                                );
+                              }
+                            },
+                            child: Opacity(
+                              opacity: entry.available ? 1 : .45,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                  horizontal: 4,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Icon(
+                                      entry.btn.icon,
+                                      color: colors[i % colors.length],
+                                      size: 26,
+                                    ),
+                                    const SizedBox(height: 7),
+                                    Text(
+                                      entry.btn.toStr,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Which entries a connection can actually serve, in the order the user
 /// arranged them.
 ///
 /// A function rather than a method on the row, because the page that hosts the
 /// row needs the same answer before it builds one.
-List<ServerFuncEntry> serverFuncBtnsFor(
-  Spi spi,
-  MonitorAccess? granted,
-) {
+List<ServerFuncEntry> serverFuncBtnsFor(Spi spi, MonitorAccess? granted) {
   final ordered = () {
     try {
       final vals = <ServerFuncBtn>[];
@@ -454,147 +546,147 @@ void runServerFunc(
   BuildContext context,
   WidgetRef ref,
 ) async {
-    switch (value) {
-      case ServerFuncBtn.files:
-        // Only the SFTP backend needs a connection opened first. A server
-        // whose files come from its agent's API has none to open, and asking
-        // for one fails on a host whose sshd this app cannot reach — which is
-        // the case that API exists for. The same predicate `ServerFilePage`
-        // picks the backend with, so the connection made here is the one the
-        // page then uses.
-        // Nor does this device, whose files are read in place.
-        if (!spi.local &&
-            !serverFilesUseAgent(
-              spi,
-              ref.read(serverProvider(spi.id)).agentAccess,
-            ) &&
-            !await _ensureSshClient(context, spi.id, ref)) {
-          return;
-        }
-        if (!context.mounted) return;
-        // Into the file tab rather than over whatever is on screen, so two
-        // servers can be open at once and neither is lost by opening the other.
-        ref.read(sftpRequestsProvider.notifier).add(spi);
-        ref.read(homeTabRequestProvider.notifier).go(AppTab.file);
-        break;
-      case ServerFuncBtn.snippet:
-        final snippetState = ref.read(snippetProvider);
-        if (snippetState.snippets.isEmpty) {
-          Toast.show(libL10n.empty);
-          return;
-        }
-        final snippetRegistry = ref.read(tagRegistryProvider(TagScope.snippet));
-        final visibleTags = <String>{
-          for (final t in snippetRegistry.enabledNames)
-            if (snippetState.tags.contains(t)) t,
-          for (final t in snippetState.tags)
-            if (snippetRegistry.isEnabled(t)) t,
-        };
-        final snippets = await context.showPickWithTagSheet<Snippet>(
-          title: libL10n.snippet,
-          tags: visibleTags.vn,
-          itemsBuilder: (e) {
-            if (e == TagSwitcher.kDefaultTag) {
-              return snippetState.snippets;
-            }
-            return snippetState.snippets
-                .where((element) => element.tags?.contains(e) ?? false)
-                .toList();
-          },
-          display: (e) => e.name,
-        );
-        if (snippets == null || snippets.isEmpty) return;
-        final snippet = snippets.firstOrNull;
-        if (snippet == null) return;
-        if (!context.mounted) return;
-        await confirmAndRunSnippet(context, ref, spi, snippet);
-        break;
-      case ServerFuncBtn.container:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(ContainerPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.process:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(ProcessPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.terminal:
-        _gotoSSH(spi, ref);
-        break;
-      case ServerFuncBtn.iperf:
-        // Only a form until it is submitted, and what it opens then is a
-        // terminal — so nothing to connect here either.
-        final args = SpiRequiredArgs(spi);
-        unawaited(IPerfPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.systemd:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(ServicesPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.power:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        // One button for three commands: three entries of their own would be
-        // three of the few this row has space for, spent on the same thing.
-        await ServerPower.pick(context, ref, spi);
-        break;
-      case ServerFuncBtn.portForward:
-        // No connection first: a forward is dialled over SSH or the agent's
-        // relay when it starts, and says there why it could not.
-        final args = SpiRequiredArgs(spi);
-        unawaited(PortForwardPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.users:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(UsersPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.scheduledTasks:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(ScheduledTasksPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.firewall:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        final args = SpiRequiredArgs(spi);
-        unawaited(FirewallPage.route.go(context, args));
-        break;
-      case ServerFuncBtn.storage:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        unawaited(StoragePage.route.go(context, SpiRequiredArgs(spi)));
-        break;
-      case ServerFuncBtn.shares:
-        if (!await _ensureExec(context, spi.id, ref)) return;
-        if (!context.mounted) return;
-        unawaited(SharesPage.route.go(context, SpiRequiredArgs(spi)));
-        break;
-      case ServerFuncBtn.remoteDesktop:
-        // A monitor-backed server has nothing to connect here: the agent dials
-        // the target when the session opens, and the profile page works without
-        // it. Asking for an SSH client whenever SSH happens to be configured
-        // would refuse the transport this button was just made available on —
-        // a server carrying both can fall through to the agent, and only
-        // `_openTunnel` knows which one the session will end up using.
-        final hasOtherWayIn = spi.sshOn == null || spi.monitorOn != null;
-        if (!hasOtherWayIn && !await _ensureSshClient(context, spi.id, ref)) {
-          return;
-        }
-        if (!context.mounted) return;
-        // Into the tab, on this server, rather than a page of its own over the
-        // detail page: sessions live in the tab, and a pushed copy of its list
-        // had nowhere to go back to.
-        ref.read(remoteDesktopServerRequestProvider.notifier).go(spi.id);
-        ref.read(homeTabRequestProvider.notifier).go(AppTab.remoteDesktop);
-        break;
+  switch (value) {
+    case ServerFuncBtn.files:
+      // Only the SFTP backend needs a connection opened first. A server
+      // whose files come from its agent's API has none to open, and asking
+      // for one fails on a host whose sshd this app cannot reach — which is
+      // the case that API exists for. The same predicate `ServerFilePage`
+      // picks the backend with, so the connection made here is the one the
+      // page then uses.
+      // Nor does this device, whose files are read in place.
+      if (!spi.local &&
+          !serverFilesUseAgent(
+            spi,
+            ref.read(serverProvider(spi.id)).agentAccess,
+          ) &&
+          !await _ensureSshClient(context, spi.id, ref)) {
+        return;
+      }
+      if (!context.mounted) return;
+      // Into the file tab rather than over whatever is on screen, so two
+      // servers can be open at once and neither is lost by opening the other.
+      ref.read(sftpRequestsProvider.notifier).add(spi);
+      ref.read(homeTabRequestProvider.notifier).go(AppTab.file);
+      break;
+    case ServerFuncBtn.snippet:
+      final snippetState = ref.read(snippetProvider);
+      if (snippetState.snippets.isEmpty) {
+        Toast.show(libL10n.empty);
+        return;
+      }
+      final snippetRegistry = ref.read(tagRegistryProvider(TagScope.snippet));
+      final visibleTags = <String>{
+        for (final t in snippetRegistry.enabledNames)
+          if (snippetState.tags.contains(t)) t,
+        for (final t in snippetState.tags)
+          if (snippetRegistry.isEnabled(t)) t,
+      };
+      final snippets = await context.showPickWithTagSheet<Snippet>(
+        title: libL10n.snippet,
+        tags: visibleTags.vn,
+        itemsBuilder: (e) {
+          if (e == TagSwitcher.kDefaultTag) {
+            return snippetState.snippets;
+          }
+          return snippetState.snippets
+              .where((element) => element.tags?.contains(e) ?? false)
+              .toList();
+        },
+        display: (e) => e.name,
+      );
+      if (snippets == null || snippets.isEmpty) return;
+      final snippet = snippets.firstOrNull;
+      if (snippet == null) return;
+      if (!context.mounted) return;
+      await confirmAndRunSnippet(context, ref, spi, snippet);
+      break;
+    case ServerFuncBtn.container:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(ContainerPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.process:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(ProcessPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.terminal:
+      _gotoSSH(spi, ref);
+      break;
+    case ServerFuncBtn.iperf:
+      // Only a form until it is submitted, and what it opens then is a
+      // terminal — so nothing to connect here either.
+      final args = SpiRequiredArgs(spi);
+      unawaited(IPerfPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.systemd:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(ServicesPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.power:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      // One button for three commands: three entries of their own would be
+      // three of the few this row has space for, spent on the same thing.
+      await ServerPower.pick(context, ref, spi);
+      break;
+    case ServerFuncBtn.portForward:
+      // No connection first: a forward is dialled over SSH or the agent's
+      // relay when it starts, and says there why it could not.
+      final args = SpiRequiredArgs(spi);
+      unawaited(PortForwardPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.users:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(UsersPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.scheduledTasks:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(ScheduledTasksPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.firewall:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      final args = SpiRequiredArgs(spi);
+      unawaited(FirewallPage.route.go(context, args));
+      break;
+    case ServerFuncBtn.storage:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      unawaited(StoragePage.route.go(context, SpiRequiredArgs(spi)));
+      break;
+    case ServerFuncBtn.shares:
+      if (!await _ensureExec(context, spi.id, ref)) return;
+      if (!context.mounted) return;
+      unawaited(SharesPage.route.go(context, SpiRequiredArgs(spi)));
+      break;
+    case ServerFuncBtn.remoteDesktop:
+      // A monitor-backed server has nothing to connect here: the agent dials
+      // the target when the session opens, and the profile page works without
+      // it. Asking for an SSH client whenever SSH happens to be configured
+      // would refuse the transport this button was just made available on —
+      // a server carrying both can fall through to the agent, and only
+      // `_openTunnel` knows which one the session will end up using.
+      final hasOtherWayIn = spi.sshOn == null || spi.monitorOn != null;
+      if (!hasOtherWayIn && !await _ensureSshClient(context, spi.id, ref)) {
+        return;
+      }
+      if (!context.mounted) return;
+      // Into the tab, on this server, rather than a page of its own over the
+      // detail page: sessions live in the tab, and a pushed copy of its list
+      // had nowhere to go back to.
+      ref.read(remoteDesktopServerRequestProvider.notifier).go(spi.id);
+      ref.read(homeTabRequestProvider.notifier).go(AppTab.remoteDesktop);
+      break;
   }
 }
 
@@ -659,9 +751,7 @@ Future<bool> _ensure(
   } catch (e, s) {
     Loggers.app.warning('Connect $id for a server function', e, s);
     if (context.mounted) {
-      Toast.error(
-        e is Err ? (e.message ?? e.type.name) : e.toString(),
-      );
+      Toast.error(e is Err ? (e.message ?? e.type.name) : e.toString());
     }
     return false;
   }
