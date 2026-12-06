@@ -17,7 +17,7 @@ import 'package:server_box/view/page/server/card/notices.dart';
 import 'package:server_box/view/page/server/card/shape_cross.dart';
 import 'package:server_box/view/page/server/card/sizes.dart';
 import 'package:server_box/view/page/server/card/title.dart';
-import 'package:server_box/view/page/server/card/tejum_dashboard.dart';
+import 'package:server_box/view/page/server/card/tejum_server_card.dart';
 import 'package:server_box/view/page/server/metric_row.dart';
 import 'package:server_box/view/page/server/state_ui.dart';
 
@@ -150,173 +150,7 @@ class ServerCard extends StatelessWidget {
         !highlighted &&
         bmcPower == null &&
         Stores.setting.tejumCompactCards.fetch()) {
-      final readings = serverCardReadings(srv).all;
-      final settings = Stores.setting;
-      final metrics = [
-        for (final name in settings.tejumMetrics.fetch())
-          ...readings.where((m) => m.kind.name == name),
-      ];
-      final dense = settings.tejumDense.fetch();
-      final style = settings.tejumCardStyle.fetch();
-      final accent = tejumServerAccent(srv.spi.id);
-      return Card(
-        color: style == 'tinted' ? accent.withValues(alpha: .08) : null,
-        elevation: style == 'outline' ? 0 : 1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: style == 'outline'
-              ? BorderSide(color: Theme.of(context).colorScheme.outlineVariant)
-              : BorderSide.none,
-        ),
-        margin: EdgeInsets.symmetric(horizontal: 4, vertical: dense ? 2 : 4),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Padding(
-            padding: EdgeInsets.all(dense ? 8 : 11),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: .14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(Icons.dns_outlined, color: accent, size: 19),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        srv.spi.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: serverStateDot(srv),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.chevron_right),
-                  ],
-                ),
-                SizedBox(height: dense ? 6 : 9),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 250 ? 2 : 1;
-                    const gap = 10.0;
-                    final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: dense ? 6 : 9,
-                      children: [
-                        for (final m in metrics)
-                          SizedBox(
-                            width: width,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      m.icon,
-                                      size: 13,
-                                      color: _tejumMetricColor(m.kind),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        m.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        m.value,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: (m.percent ?? 0) >= .95
-                                              ? Theme.of(context)
-                                                    .colorScheme
-                                                    .error
-                                              : (m.percent ?? 0) >= .85
-                                              ? const Color(0xFFB45309)
-                                              : null,
-                                        ),
-                                      ),
-                                    ),
-                                    if (m.percent != null &&
-                                        settings.tejumGraphStyle.fetch() ==
-                                            'ring')
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 4),
-                                        child: SizedBox(
-                                          width: 15,
-                                          height: 15,
-                                          child: CircularProgressIndicator(
-                                            value: m.percent!
-                                                .clamp(0.0, 1.0)
-                                                .toDouble(),
-                                            strokeWidth: 2.5,
-                                            color: _tejumMetricColor(m.kind),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                if (settings.tejumShowTrends.fetch())
-                                  TejumTrend(
-                                    samples: m.samples,
-                                    times: m.times,
-                                    color: _tejumMetricColor(m.kind),
-                                  ),
-                                if (m.percent != null &&
-                                    settings.tejumGraphStyle.fetch() ==
-                                        'bar') ...[
-                                  const SizedBox(height: 4),
-                                  LinearProgressIndicator(
-                                    value: m.percent!
-                                        .clamp(0.0, 1.0)
-                                        .toDouble(),
-                                    color: _tejumMetricColor(m.kind),
-                                    minHeight: 4,
-                                    borderRadius: BorderRadius.circular(4),
-                                    backgroundColor: _tejumMetricColor(m.kind)
-                                        .withValues(alpha: .12),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return TejumServerCard(srv: srv, onTap: onTap, onLongPress: onLongPress);
     }
     final shaped = density != ServerListDensity.cards;
     final compact = shaped && openness <= 0;
@@ -431,12 +265,6 @@ class ServerCard extends StatelessWidget {
       ),
     );
   }
-
-  Color _tejumMetricColor(ServerMetricKind kind) => switch (kind) {
-    ServerMetricKind.cpu => const Color(0xFF2563EB),
-    ServerMetricKind.mem => const Color(0xFF7C3AED),
-    _ => const Color(0xFFF59E0B),
-  };
 
   /// How tall a line or a tile is, which is what [ServerCardLine] and
   /// [ServerCardTile] size themselves to.

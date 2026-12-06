@@ -96,7 +96,8 @@ extension _HomePageStrip on _HomePageState {
     // The bar's own width, which is not the window's wherever something
     // stands beside it.
     return LayoutBuilder(
-      builder: (context, constraints) => _buildBar(context, constraints.maxWidth),
+      builder: (context, constraints) =>
+          _buildBar(context, constraints.maxWidth),
     );
   }
 
@@ -110,7 +111,11 @@ extension _HomePageStrip on _HomePageState {
         // bar keeps clear of.
         final room = width.isFinite ? width : MediaQuery.sizeOf(context).width;
         final shown = _barTabs
-            .take(NavBarMetrics.capacity(room - MediaQuery.paddingOf(context).horizontal))
+            .take(
+              NavBarMetrics.capacity(
+                room - MediaQuery.paddingOf(context).horizontal,
+              ),
+            )
             .toList();
         final overflow = _tabs.length - shown.length;
         return AppNavBar(
@@ -362,7 +367,7 @@ extension _HomePageNav on _HomePageState {
       // Every server asked again whether it is a host: the one thing to do to
       // the whole set, and otherwise a trip into the host switcher.
       AppTab.virt => (
-        title: l10n.virtualization,
+        title: 'VPS',
         actions: [
           ContextMenuAction(
             text: l10n.virtCheckAll,

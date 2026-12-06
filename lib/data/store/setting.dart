@@ -721,6 +721,34 @@ class SettingStore extends SqliteStore with ThemeSettings {
     'navy',
   );
 
+  late final tejumOpsJournal = propertyDefault<List<String>>(
+    'tejumOpsJournal',
+    [],
+  );
+  late final tejumBackupPolicies = propertyDefault<List<String>>(
+    'tejumBackupPolicies',
+    [],
+  );
+  late final tejumSecurityHistory = propertyDefault<List<String>>(
+    'tejumSecurityHistory',
+    [],
+  );
+  late final tejumSecurityAlerts = propertyDefault(
+    'tejumSecurityAlerts',
+    false,
+  );
+  late final tejumVpsLayout = propertyDefault('tejumVpsLayout', 'balanced');
+  late final tejumVpsFilter = propertyDefault('tejumVpsFilter', 'all');
+  late final tejumVpsSort = propertyDefault('tejumVpsSort', 'name');
+  late final tejumCardLayout = propertyDefault('tejumCardLayout', 'balanced');
+  late final tejumCardDensity = propertyDefault('tejumCardDensity', 'compact');
+  late final tejumShowIP = propertyDefault('tejumShowIP', true);
+  late final tejumShowConnection = propertyDefault('tejumShowConnection', true);
+  late final tejumShowUpdated = propertyDefault('tejumShowUpdated', true);
+  late final tejumShowNetwork = propertyDefault('tejumShowNetwork', true);
+  late final tejumShowSSH = propertyDefault('tejumShowSSH', true);
+  late final tejumShowSFTP = propertyDefault('tejumShowSFTP', true);
+  late final tejumCriticalFirst = propertyDefault('tejumCriticalFirst', true);
   late final tejumCardStyle = propertyDefault('tejumCardStyle', 'solid');
   late final tejumDense = propertyDefault('tejumDense', false);
   late final tejumMetrics = listProperty<String>(

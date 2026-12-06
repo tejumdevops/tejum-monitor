@@ -53,6 +53,16 @@ class _TejumStudioState extends State<TejumStudio> {
     final layouts = _layouts();
     layouts[name] = {
       'style': s.tejumCardStyle.fetch(),
+      'tejumCardLayout': s.tejumCardLayout.fetch(),
+      'tejumCardDensity': s.tejumCardDensity.fetch(),
+      'tejumShowIP': s.tejumShowIP.fetch(),
+      'tejumShowConnection': s.tejumShowConnection.fetch(),
+      'tejumShowUpdated': s.tejumShowUpdated.fetch(),
+      'tejumShowNetwork': s.tejumShowNetwork.fetch(),
+      'tejumShowSSH': s.tejumShowSSH.fetch(),
+      'tejumShowSFTP': s.tejumShowSFTP.fetch(),
+      'tejumCriticalFirst': s.tejumCriticalFirst.fetch(),
+
       'dense': s.tejumDense.fetch(),
       'metrics': s.tejumMetrics.fetch(),
       'alerts': s.tejumShowAlerts.fetch(),
@@ -74,6 +84,16 @@ class _TejumStudioState extends State<TejumStudio> {
   void _applyLayout(Map<dynamic, dynamic> data) {
     final s = Stores.setting;
     s.tejumCardStyle.put(data['style'] as String);
+    s.tejumCardLayout.put(data['tejumCardLayout'] as String? ?? 'balanced');
+    s.tejumCardDensity.put(data['tejumCardDensity'] as String? ?? 'compact');
+    s.tejumShowIP.put(data['tejumShowIP'] as bool? ?? true);
+    s.tejumShowConnection.put(data['tejumShowConnection'] as bool? ?? true);
+    s.tejumShowUpdated.put(data['tejumShowUpdated'] as bool? ?? true);
+    s.tejumShowNetwork.put(data['tejumShowNetwork'] as bool? ?? true);
+    s.tejumShowSSH.put(data['tejumShowSSH'] as bool? ?? true);
+    s.tejumShowSFTP.put(data['tejumShowSFTP'] as bool? ?? true);
+    s.tejumCriticalFirst.put(data['tejumCriticalFirst'] as bool? ?? true);
+
     s.tejumDense.put(data['dense'] as bool);
     s.tejumMetrics.put(List<String>.from(data['metrics'] as List));
     s.tejumShowAlerts.put(data['alerts'] as bool);
@@ -241,6 +261,102 @@ class _TejumStudioState extends State<TejumStudio> {
                 value: s.tejumDockTransparent.fetch(),
                 onChanged: (v) {
                   s.tejumDockTransparent.put(v);
+                  setState(() {});
+                },
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Server card layouts'),
+            initiallyExpanded: true,
+            children: [
+              for (final entry in const {
+                'balanced': 'Balanced',
+                'compact': 'Ultra Compact',
+                'gauges': 'Circular Gauges',
+                'horizontal': 'Horizontal Performance',
+                'minimal': 'Minimal',
+              }.entries)
+                RadioListTile<String>(
+                  title: Text(entry.value),
+                  value: entry.key,
+                  groupValue: s.tejumCardLayout.fetch(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      s.tejumCardLayout.put(v);
+                      setState(() {});
+                    }
+                  },
+                ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final density in ['compact', 'normal', 'spacious'])
+                    ChoiceChip(
+                      label: Text(density),
+                      selected: s.tejumCardDensity.fetch() == density,
+                      onSelected: (_) {
+                        s.tejumCardDensity.put(density);
+                        setState(() {});
+                      },
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                title: const Text('Show server IP'),
+                value: s.tejumShowIP.fetch(),
+                onChanged: (v) {
+                  s.tejumShowIP.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show connection status'),
+                value: s.tejumShowConnection.fetch(),
+                onChanged: (v) {
+                  s.tejumShowConnection.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show last updated time'),
+                value: s.tejumShowUpdated.fetch(),
+                onChanged: (v) {
+                  s.tejumShowUpdated.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show network speed'),
+                value: s.tejumShowNetwork.fetch(),
+                onChanged: (v) {
+                  s.tejumShowNetwork.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show SSH shortcut'),
+                value: s.tejumShowSSH.fetch(),
+                onChanged: (v) {
+                  s.tejumShowSSH.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show SFTP shortcut'),
+                value: s.tejumShowSFTP.fetch(),
+                onChanged: (v) {
+                  s.tejumShowSFTP.put(v);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Sort critical servers first'),
+                value: s.tejumCriticalFirst.fetch(),
+                onChanged: (v) {
+                  s.tejumCriticalFirst.put(v);
                   setState(() {});
                 },
               ),
@@ -473,6 +589,16 @@ class _TejumStudioState extends State<TejumStudio> {
         OutlinedButton(
           onPressed: () {
             s.tejumCardStyle.put('solid');
+            s.tejumCardLayout.put('balanced');
+            s.tejumCardDensity.put('compact');
+            s.tejumShowIP.put(true);
+            s.tejumShowConnection.put(true);
+            s.tejumShowUpdated.put(true);
+            s.tejumShowNetwork.put(true);
+            s.tejumShowSSH.put(true);
+            s.tejumShowSFTP.put(true);
+            s.tejumCriticalFirst.put(true);
+
             s.tejumShowTrends.put(true);
             s.tejumDockSize.put('medium');
             s.tejumDockTransparent.put(false);

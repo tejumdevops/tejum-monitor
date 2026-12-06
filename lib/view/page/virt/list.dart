@@ -116,7 +116,8 @@ extension _List on _VirtTabPageState {
         caps.lxc ? l10n.virtCreateGuest : l10n.virtCreateVm,
       VirtSection.storage when caps.storageEdit && caps.poolTypes.isNotEmpty =>
         pve ? l10n.virtStorageAdd : l10n.virtPoolNew,
-      VirtSection.network when caps.networkEdit && caps.networkModes.isNotEmpty =>
+      VirtSection.network
+          when caps.networkEdit && caps.networkModes.isNotEmpty =>
         pve ? l10n.virtNetNewBridge : l10n.virtNetNew,
       VirtSection.backup when caps.backupJobs => l10n.virtBackupJobNew,
       _ => null,
@@ -247,7 +248,18 @@ class _VirtHostColumn extends ConsumerWidget {
               padding: EdgeInsets.all(27),
               child: Center(child: SizedLoading.medium),
             ),
-          if (data != null) ..._buildGuests(context, st, data),
+          if (data != null)
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                Stores.setting.tejumVpsLayout.listenable(),
+                Stores.setting.tejumVpsFilter.listenable(),
+                Stores.setting.tejumVpsSort.listenable(),
+              ]),
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _buildGuests(context, st, data),
+              ),
+            ),
         ],
       ),
     );
@@ -311,33 +323,138 @@ class _VirtHostColumn extends ConsumerWidget {
     VirtSnapshot data,
   ) {
     if (data.guests.isEmpty) return [CenterGreyTitle(l10n.virtNoGuests)];
-    final cluster = data.host.isCluster;
+    final prefs = Stores.setting;
+    final filter = prefs.tejumVpsFilter.fetch();
     final shown = [
       for (final g in data.guests)
-        if (needle.isEmpty ||
-            g.name.toLowerCase().contains(needle) ||
-            '${g.vmid ?? ''}'.contains(needle))
+        if ((needle.isEmpty ||
+                g.name.toLowerCase().contains(needle) ||
+                g.id.toLowerCase().contains(needle) ||
+                '${g.vmid ?? ''}'.contains(needle)) &&
+            (filter == 'all' ||
+                (filter == 'critical'
+                    ? virtCritical(st.statsOf(g.id))
+                    : st.displayState(g).name == filter)))
           g,
     ];
-    final templates = [for (final g in shown) if (g.template) g];
+    final sort = prefs.tejumVpsSort.fetch();
+    shown.sort((a, b) {
+      final x = st.statsOf(a.id);
+      final y = st.statsOf(b.id);
+      return switch (sort) {
+        'cpu' => (y?.cpu ?? -1).compareTo(x?.cpu ?? -1),
+        'ram' => (virtPercent(y?.memUsed, y?.memTotal) ?? -1).compareTo(
+          virtPercent(x?.memUsed, x?.memTotal) ?? -1,
+        ),
+        'uptime' => (b.uptime?.inSeconds ?? -1).compareTo(
+          a.uptime?.inSeconds ?? -1,
+        ),
+        'health' => (virtCritical(y) ? 1 : 0).compareTo(
+          virtCritical(x) ? 1 : 0,
+        ),
+        _ => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      };
+    });
+    final templates = [
+      for (final g in shown)
+        if (g.template) g,
+    ];
     final groups = <VirtGuestState, List<VirtGuest>>{};
     for (final g in shown) {
       if (g.template) continue;
       groups.putIfAbsent(st.displayState(g), () => []).add(g);
     }
 
-    Widget row(VirtGuest g) => _GuestRow(
+    Widget row(VirtGuest g) => TejumGuestCard(
       key: ValueKey('guest:${g.id}'),
       guest: g,
       state: st.displayState(g),
       stats: st.statsOf(g.id),
-      cluster: cluster,
+      samples: st.samples[g.id] ?? const [],
+      layout: prefs.tejumVpsLayout.fetch(),
+      stale: st.error != null,
       selected: g.id == selectedId,
       onTap: () => onOpen(g.id),
+      onSettings: data.capabilities.hardware
+          ? () => VirtGuestPage.route.go(
+              context,
+              VirtGuestArgs(
+                serverId: serverId,
+                guestId: g.id,
+                initialView: VirtGuestViewKind.settings,
+              ),
+            )
+          : null,
+      onStats: () => VirtGuestPage.route.go(
+        context,
+        VirtGuestArgs(serverId: serverId, guestId: g.id),
+      ),
+      onConsole: g.template
+          ? null
+          : () => VirtGuestPage.route.go(
+              context,
+              VirtGuestArgs(
+                serverId: serverId,
+                guestId: g.id,
+                initialView: VirtGuestViewKind.console,
+              ),
+            ),
     );
 
     return [
       if (needle.isEmpty) _Allocation(st: st, data: data),
+      Wrap(
+        spacing: 6,
+        children: [
+          PopupMenuButton<String>(
+            tooltip: 'VPS layout',
+            initialValue: prefs.tejumVpsLayout.fetch(),
+            onSelected: (v) => prefs.tejumVpsLayout.put(v),
+            itemBuilder: (_) => [
+              for (final e in virtLayouts.entries)
+                PopupMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            child: Chip(
+              label: Text(
+                virtLayouts[prefs.tejumVpsLayout.fetch()] ?? 'Balanced',
+              ),
+              avatar: const Icon(Icons.dashboard_outlined, size: 16),
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Filter VPS',
+            initialValue: filter,
+            onSelected: (v) => prefs.tejumVpsFilter.put(v),
+            itemBuilder: (_) => [
+              for (final v in [
+                'all',
+                'running',
+                'stopped',
+                'paused',
+                'critical',
+              ])
+                PopupMenuItem(value: v, child: Text(v)),
+            ],
+            child: Chip(
+              label: Text(filter),
+              avatar: const Icon(Icons.filter_list, size: 16),
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Sort VPS',
+            initialValue: sort,
+            onSelected: (v) => prefs.tejumVpsSort.put(v),
+            itemBuilder: (_) => [
+              for (final v in ['name', 'cpu', 'ram', 'uptime', 'health'])
+                PopupMenuItem(value: v, child: Text(v)),
+            ],
+            child: Chip(
+              label: Text(sort),
+              avatar: const Icon(Icons.sort, size: 16),
+            ),
+          ),
+        ],
+      ),
       if (shown.isEmpty) CenterGreyTitle(libL10n.empty),
       for (final state in _groupOrder)
         if (groups[state] case final list?) ...[
@@ -368,11 +485,7 @@ class _UntestedNotice extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
-              Icons.info_outline,
-              size: 18,
-              color: StatePalette.warn,
-            ),
+            const Icon(Icons.info_outline, size: 18, color: StatePalette.warn),
             UIs.width7,
             Expanded(
               child: Text(
@@ -397,7 +510,10 @@ class _Allocation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final guests = [for (final g in data.guests) if (!g.template) g];
+    final guests = [
+      for (final g in data.guests)
+        if (!g.template) g,
+    ];
     final active = [
       for (final g in guests)
         if (st.displayState(g).isActive) g,
@@ -491,57 +607,6 @@ class _Allocation extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// A guest in the list: its state, its name, how busy it is, and what it is.
-class _GuestRow extends StatelessWidget {
-  const _GuestRow({
-    super.key,
-    required this.guest,
-    required this.state,
-    required this.stats,
-    required this.cluster,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final VirtGuest guest;
-  final VirtGuestState state;
-  final VirtStats? stats;
-  final bool cluster;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cpu = stats?.cpu;
-    // A running guest's load is the thing worth a glance; anything else says
-    // what it is doing instead.
-    // A template never runs: it says what it is where a state would be.
-    final meta = guest.template
-        ? l10n.virtTemplate
-        : state == VirtGuestState.running && cpu != null
-        ? '${cpu.toStringAsFixed(0)}%'
-        : state.label;
-    final sub = [
-      if (guest.vmid case final vmid?) '$vmid',
-      if (guest.kind == VirtGuestKind.lxc) guest.kind.label,
-      if (guest.vcpu case final n?) '$n vCPU',
-      if (guest.memBytes case final m?) m.bytes2Str,
-      if (cluster) ?guest.node,
-    ].join(' · ');
-
-    return VirtListTile(
-      leading: VirtStateDot(state),
-      leadingGap: 9,
-      subIndent: 16,
-      name: guest.name,
-      meta: meta,
-      sub: sub,
-      selected: selected,
-      onTap: onTap,
     );
   }
 }

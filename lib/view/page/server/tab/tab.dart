@@ -51,6 +51,7 @@ import 'package:server_box/view/page/bmc/logs.dart';
 import 'package:server_box/view/page/server/add_menu.dart';
 import 'package:server_box/view/page/server/card/actions.dart';
 import 'package:server_box/view/page/server/card/card.dart';
+import 'package:server_box/view/page/server/card/tejum_server_card.dart';
 import 'package:server_box/view/page/server/card/density.dart';
 import 'package:server_box/view/page/server/card/notices.dart';
 import 'package:server_box/view/page/server/card/sizes.dart';
@@ -873,11 +874,13 @@ class _ServerPageState extends ConsumerState<ServerPage>
         builder: (_, _) => Consumer(
           builder: (_, ref, _) {
             final sortOrder = ServerSortOrder.of(_tag.value);
-            final needsState = sortOrder.field.readsStatus;
+            final criticalFirst = Stores.setting.tejumCriticalFirst.fetch();
+            final needsState = sortOrder.field.readsStatus || criticalFirst;
             final serverStates = !needsState
                 ? const <String, ServerState>{}
                 : {
-                    for (final id in serverOrder) id: ref.watch(serverProvider(id)),
+                    for (final id in serverOrder)
+                      id: ref.watch(serverProvider(id)),
                   };
             final bmcStates = !needsState
                 ? const <String, BmcSummaryState>{}
@@ -898,7 +901,22 @@ class _ServerPageState extends ConsumerState<ServerPage>
                       ref.read(bmcSummaryProvider(target.id)),
                   uptimerHasAlertOf: (m) => uptimerState.hasAlert(m.id),
                 );
-                final filtered = _filterItems(ordered);
+                final prioritized = criticalFirst
+                    ? [
+                        for (final rank in [2, 1, 0])
+                          ...ordered.where(
+                            (item) =>
+                                (item is ServerCardItem
+                                    ? tejumSeverity(
+                                        serverStates[item.id] ??
+                                            ref.read(serverProvider(item.id)),
+                                      )
+                                    : 0) ==
+                                rank,
+                          ),
+                      ]
+                    : ordered;
+                final filtered = _filterItems(prioritized);
                 _lastFiltered = filtered;
                 if (_heroId != null &&
                     !filtered.any((i) => i.cardKey == _heroId)) {

@@ -1,3 +1,6 @@
+import 'package:server_box/view/page/operations/center.dart';
+import 'package:server_box/view/page/backup_center/center.dart';
+import 'package:server_box/view/page/security/center.dart';
 import 'package:server_box/view/page/setting/tejum_studio.dart';
 import 'package:fl_lib/fl_lib.dart';
 import 'package:fl_tty/fl_tty.dart';
@@ -26,6 +29,24 @@ import 'package:server_box/view/page/ssh/proxy/list.dart';
 /// itself, so that opening a branch and showing a page stay separate.
 List<SettingsNode> buildSettingsNodes() {
   return [
+    SettingsNode.leaf(
+      id: 'tejum.operations',
+      title: 'Operations Center',
+      icon: Icons.hub_outlined,
+      page: () => const OperationsCenter(),
+    ),
+    SettingsNode.leaf(
+      id: 'tejum.backupCenter',
+      title: 'Backup Center',
+      icon: Icons.backup_outlined,
+      page: () => const BackupCenter(),
+    ),
+    SettingsNode.leaf(
+      id: 'tejum.security',
+      title: 'Security Center',
+      icon: Icons.shield_outlined,
+      page: () => const SecurityCenter(),
+    ),
     SettingsNode.leaf(
       id: 'tejum.customize',
       title: 'Customize Studio',

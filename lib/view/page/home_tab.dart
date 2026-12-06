@@ -37,7 +37,7 @@ extension AppTabViewX on AppTab {
       AppTab.agent => 'Agent',
       AppTab.benchmark => l10n.benchmark,
       AppTab.remoteDesktop => l10n.remoteDesktop,
-      AppTab.virt => l10n.virtualization,
+      AppTab.virt => 'VPS',
       AppTab.workspace => l10n.workspace,
       AppTab.monitor => l10n.monitorTab,
     };

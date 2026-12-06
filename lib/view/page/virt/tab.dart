@@ -12,6 +12,8 @@ import 'package:server_box/data/provider/app/session_requests.dart';
 import 'package:server_box/data/provider/server/all.dart';
 import 'package:server_box/data/provider/virt/virt.dart';
 import 'package:server_box/data/res/chart_palette.dart';
+import 'package:server_box/data/store/stores.dart';
+import 'package:server_box/view/page/virt/tejum_guest_card.dart';
 import 'package:server_box/view/page/server/edit/edit.dart';
 import 'package:server_box/view/page/virt/backup_jobs.dart';
 import 'package:server_box/view/page/virt/common.dart';
@@ -157,7 +159,8 @@ class _VirtTabPageState extends ConsumerState<VirtTabPage>
         // as well, because the same id on two hosts is two different guests
         // and a pool may share a network's name.
         detailId: switch (_openId) {
-          _ when _creating && hostId != null => '$hostId/${_section.name}/create',
+          _ when _creating && hostId != null =>
+            '$hostId/${_section.name}/create',
           final id? when hostId != null => '$hostId/${_section.name}/$id',
           _ => null,
         },
@@ -365,14 +368,14 @@ extension _Actions on _VirtTabPageState {
         context,
         VirtCreateArgs(serverId: hostId),
       ),
-      VirtSection.storage || VirtSection.network =>
-        await VirtResourceCreatePage.route.go(
-          context,
-          VirtResourceCreateArgs(
-            serverId: hostId,
-            network: section == VirtSection.network,
-          ),
+      VirtSection.storage ||
+      VirtSection.network => await VirtResourceCreatePage.route.go(
+        context,
+        VirtResourceCreateArgs(
+          serverId: hostId,
+          network: section == VirtSection.network,
         ),
+      ),
       VirtSection.backup => null,
     };
     if (id == null || !mounted) return;

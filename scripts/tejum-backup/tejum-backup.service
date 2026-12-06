@@ -1,0 +1,7 @@
+[Unit]
+Description=Tejum backup scheduler tick
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/tejum-backup tick
+UMask=0077
+TimeoutStartSec=infinity

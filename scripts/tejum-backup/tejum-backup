@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Tejum filesystem backup runner. Install manually as a dedicated service user.
+Policies and repository credentials are provisioned by the operator, not AI.
+"""
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+BASE = Path(os.environ.get("TEJUM_BACKUP_HOME", str(Path.home() / ".config/tejum-backup")))
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
+PATH = re.compile(r"/[A-Za-z0-9._/-]+\Z")
+BLOCK = ("/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp")
+
+def valid_path(p):
+    return isinstance(p, str) and bool(PATH.fullmatch(p)) and not p.endswith("/") and "//" not in p and not any(x in (".", "..") for x in p.split("/")) and not any(p == x or p.startswith(x + "/") for x in BLOCK)
+
+def private_file(p):
+    s = p.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077:
+        raise ValueError("Policy or credential file must be private and owned by runner")
+    return p
+
+def load(id):
+    if not ID.fullmatch(id):
+        raise ValueError("Invalid policy ID")
+    p = json.loads(private_file(BASE / "policies" / (id + ".json")).read_text())
+    if p.get("id") != id or not isinstance(p.get("destination_id"), str) or not p["destination_id"]:
+        raise ValueError("Invalid policy identity")
+    paths = p.get("paths")
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 64 or not all(valid_path(x) for x in paths):
+        raise ValueError("Invalid paths")
+    if not isinstance(p.get("hour_utc"), int) or not 0 <= p["hour_utc"] <= 23:
+        raise ValueError("Invalid schedule")
+    if not isinstance(p.get("daily"), bool):
+        raise ValueError("Invalid schedule")
+    repo = p.get("repository")
+    if not isinstance(repo, str) or not (repo.startswith("sftp:") or repo.startswith("/")) or any(c in repo for c in "\r\n\x00"):
+        raise ValueError("Unsupported repository")
+    private_file(BASE / "secrets" / (id + ".password"))
+    return p
+
+def now():
+    return datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def atomic(path, data):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, str(path))
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+def state(id):
+    try:
+        return json.loads((BASE / "state" / (id + ".json")).read_text())
+    except FileNotFoundError:
+        return {"status": "never_run"}
+
+def save(id, value):
+    atomic(BASE / "state" / (id + ".json"), value)
+
+def restic(p, args, timeout, capture=False):
+    binary = shutil.which("restic")
+    if not binary:
+        raise RuntimeError("Restic unavailable")
+    env = dict(os.environ)
+    for key in list(env):
+        if key.startswith("RESTIC_"):
+            del env[key]
+    env["RESTIC_REPOSITORY"] = p["repository"]
+    env["RESTIC_PASSWORD_FILE"] = str(BASE / "secrets" / (p["id"] + ".password"))
+    result = subprocess.run([binary] + args, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=timeout)
+    if capture:
+        if result.returncode != 0:
+            raise RuntimeError("Repository operation failed")
+        return result.stdout
+    return result.returncode
+
+def worker(id):
+    p = load(id)
+    directory = BASE / "state"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (directory / (id + ".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        started = now()
+        previous = state(id)
+        result = {"status": "running", "started": started, "last_success": previous.get("last_success")}
+        save(id, result)
+        try:
+            for path in p["paths"]:
+                if not os.path.exists(path):
+                    raise ValueError("Source path unavailable")
+            code = restic(p, ["backup", "--tag", "tejum:" + id, "--one-file-system", "--"] + p["paths"], 86400)
+            if code != 0:
+                raise RuntimeError("Backup failed or incomplete")
+            if restic(p, ["check"], 14400) != 0:
+                raise RuntimeError("Repository check failed")
+            result.update(status="success", last_success=now())
+        except Exception:
+            result.update(status="failed")
+        finally:
+            result["finished"] = now()
+            save(id, result)
+
+def launch(id):
+    load(id)
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "worker", id], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+
+def scheduler():
+    # Run from an operator-installed persistent systemd timer every 15 minutes.
+    current = datetime.datetime.utcnow()
+    for file in sorted((BASE / "policies").glob("*.json")):
+        try:
+            p = load(file.stem)
+            if not p["daily"] or current.hour < p["hour_utc"]:
+                continue
+            old = state(p["id"])
+            if str(old.get("last_success", "")).startswith(current.strftime("%Y-%m-%d")):
+                continue
+            started = old.get("started", "")
+            if started:
+                elapsed = (current - datetime.datetime.strptime(started, "%Y-%m-%dT%H:%M:%SZ")).total_seconds()
+                if elapsed < 3600:
+                    continue
+            worker(p["id"])
+        except Exception:
+            print("Policy skipped: invalid or unavailable", file=sys.stderr)
+
+SNAPSHOT = re.compile(r"[a-f0-9]{64}\Z")
+
+def snapshots(p):
+    rows = json.loads(restic(p, ["snapshots", "--json", "--tag", "tejum:" + p["id"]], 25, capture=True))
+    if not isinstance(rows, list):
+        raise ValueError("Invalid snapshot response")
+    out = []
+    for row in rows:
+        sid = row.get("id", "")
+        at = row.get("time", "")
+        if (isinstance(sid, str) and SNAPSHOT.fullmatch(sid)
+                and isinstance(at, str) and len(at) <= 64
+                and "tejum:" + p["id"] in row.get("tags", [])
+                and sorted(row.get("paths", [])) == sorted(p["paths"])):
+            out.append({"id": sid, "time": at})
+    return out
+
+def restore_state(id):
+    try:
+        return json.loads((BASE / "state" / (id + ".restore.json")).read_text())
+    except FileNotFoundError:
+        return {"status": "never_run"}
+
+def restore_worker(id, snapshot):
+    p = load(id)
+    if not SNAPSHOT.fullmatch(snapshot):
+        raise ValueError("Full snapshot ID required")
+    directory = BASE / "state"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (directory / (id + ".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        result = {"status": "running", "snapshot": snapshot, "started": now()}
+        record = directory / (id + ".restore.json")
+        atomic(record, result)
+        try:
+            if os.getuid() == 0:
+                raise ValueError("Restore as dedicated non-root user only")
+            if snapshot not in {r["id"] for r in snapshots(p)}:
+                raise ValueError("Snapshot does not match authorized policy")
+            root = BASE / "recovery"
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            info = root.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise ValueError("Recovery directory not private")
+            target = tempfile.mkdtemp(prefix=id + "-", dir=str(root))
+            result["target"] = target
+            atomic(record, result)
+            code = restic(p, ["restore", snapshot, "--target", target, "--verify"], 86400)
+            result["status"] = "success" if code == 0 else "failed"
+        except Exception:
+            result["status"] = "failed"
+        finally:
+            result["finished"] = now()
+            atomic(record, result)
+
+def launch_restore(id, snapshot):
+    if os.getuid() == 0 or not SNAPSHOT.fullmatch(snapshot):
+        raise ValueError("Non-root runner and full snapshot ID required")
+    if snapshot not in {r["id"] for r in snapshots(load(id))}:
+        raise ValueError("Snapshot not authorized")
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "restore-worker", id, snapshot],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True, close_fds=True)
+
+def protection(p):
+    # Encryption and absence of deletion operations are not proof of immutability.
+    return {"engine": "restic", "automatic_prune": False,
+            "delete_api": False, "immutable_storage": "unverified",
+            "restore_verification": "required", "repository_type":
+            "sftp" if p["repository"].startswith("sftp:") else "local"}
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["check", "start", "status", "worker", "tick", "describe", "snapshots", "restore", "restore-status", "restore-worker", "protection"])
+    parser.add_argument("id", nargs="?")
+    parser.add_argument("snapshot", nargs="?")
+    args = parser.parse_args()
+    if args.action == "tick":
+        scheduler()
+        return
+    if not args.id:
+        raise ValueError("Policy ID required")
+    p = load(args.id)
+    if args.action == "describe":
+        print(json.dumps({k:p[k] for k in ("id", "destination_id", "paths", "hour_utc", "daily")}))
+    elif args.action == "check":
+        if restic(p, ["snapshots", "--latest", "1"], 20):
+            raise RuntimeError("Repository unavailable")
+        print("Repository reachable; credentials accepted")
+    elif args.action == "status":
+        print(json.dumps(state(args.id)))
+    elif args.action == "start":
+        launch(args.id)
+        print("Start requested; check job status")
+    elif args.action == "snapshots":
+        print(json.dumps(snapshots(p)))
+    elif args.action == "restore-status":
+        print(json.dumps(restore_state(args.id)))
+    elif args.action == "protection":
+        print(json.dumps(protection(p)))
+    elif args.action == "restore":
+        launch_restore(args.id, args.snapshot or "")
+        print("Isolated restore requested; check restore status")
+    elif args.action == "restore-worker":
+        restore_worker(args.id, args.snapshot or "")
+    else:
+        worker(args.id)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        print("Backup operation rejected or unavailable", file=sys.stderr)
+        sys.exit(1)

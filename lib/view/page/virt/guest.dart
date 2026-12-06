@@ -28,10 +28,15 @@ import 'package:server_box/view/widget/progress_line.dart';
 part 'overview.dart';
 
 final class VirtGuestArgs {
-  const VirtGuestArgs({required this.serverId, required this.guestId});
+  const VirtGuestArgs({
+    required this.serverId,
+    required this.guestId,
+    this.initialView = VirtGuestViewKind.overview,
+  });
 
   final String serverId;
   final String guestId;
+  final VirtGuestViewKind initialView;
 }
 
 /// A guest over the list, for a window with room for one column.
@@ -55,6 +60,7 @@ class VirtGuestPage extends StatelessWidget {
       serverId: args.serverId,
       guestId: args.guestId,
       switcher: true,
+      initialView: args.initialView,
       // Popped outright, not asked to: the text console is an `SSHPage`,
       // whose `PopScope` turns a pop request into Esc for the terminal —
       // right for the system back gesture there, but this button would
@@ -121,6 +127,7 @@ class VirtGuestView extends ConsumerStatefulWidget {
     required this.serverId,
     required this.guestId,
     this.switcher = false,
+    this.initialView = VirtGuestViewKind.overview,
     this.leading,
     this.onDeleted,
     this.onOpenGuest,
@@ -145,6 +152,7 @@ class VirtGuestView extends ConsumerStatefulWidget {
   /// Whether the name in the bar opens the host's other guests — with one
   /// column, where the list is not beside this.
   final bool switcher;
+  final VirtGuestViewKind initialView;
 
   final Widget? leading;
 
@@ -154,7 +162,7 @@ class VirtGuestView extends ConsumerStatefulWidget {
 
 class _VirtGuestViewState extends ConsumerState<VirtGuestView> {
   late String _guestId = widget.guestId;
-  var _view = VirtGuestViewKind.overview;
+  late var _view = widget.initialView;
 
   /// The views of this guest shown so far that hold drafts
   /// ([VirtGuestViewKind.keepsDraft]): kept, hidden, while another view
@@ -300,48 +308,48 @@ class _VirtGuestViewState extends ConsumerState<VirtGuestView> {
     VirtGuestState state,
   ) {
     return switch (view) {
-VirtGuestViewKind.overview => _buildOverview(st, guest, state),
-        VirtGuestViewKind.hardware => VirtHardwareView(
-          key: ValueKey('hardware:${guest.id}'),
-          serverId: widget.serverId,
-          guest: guest,
-          caps: st.data!.capabilities,
-        ),
-        VirtGuestViewKind.settings => VirtSettingsView(
-          key: ValueKey('settings:${guest.id}'),
-          serverId: widget.serverId,
-          guest: guest,
-          caps: st.data!.capabilities,
-          onDelete: ({required removeDisks}) =>
-              _delete(guest, removeDisks: removeDisks),
-          onCloned: _openGuest,
-        ),
-        VirtGuestViewKind.backup => VirtBackupView(
-          key: ValueKey('backup:${guest.id}'),
-          serverId: widget.serverId,
-          guest: guest,
-          caps: st.data!.capabilities,
-          onOpenGuest: _openGuest,
-          onOpenJob: _openBackupJob,
-        ),
-        VirtGuestViewKind.snapshots => VirtSnapshotsView(
-          key: ValueKey('snapshots:${guest.id}'),
-          serverId: widget.serverId,
-          guest: guest,
-          state: state,
-          caps: st.data!.capabilities,
-        ),
-        VirtGuestViewKind.console => VirtConsoleView(
-          serverId: widget.serverId,
-          guest: guest,
-          state: state,
-          detail: _detail,
-          kind: _console,
-          onStart: _startIfOffered(st, guest),
-          onRetryDetail: () => setState(() {
-            _detail = _notifier.detail(guest.id);
-          }),
-        ),
+      VirtGuestViewKind.overview => _buildOverview(st, guest, state),
+      VirtGuestViewKind.hardware => VirtHardwareView(
+        key: ValueKey('hardware:${guest.id}'),
+        serverId: widget.serverId,
+        guest: guest,
+        caps: st.data!.capabilities,
+      ),
+      VirtGuestViewKind.settings => VirtSettingsView(
+        key: ValueKey('settings:${guest.id}'),
+        serverId: widget.serverId,
+        guest: guest,
+        caps: st.data!.capabilities,
+        onDelete: ({required removeDisks}) =>
+            _delete(guest, removeDisks: removeDisks),
+        onCloned: _openGuest,
+      ),
+      VirtGuestViewKind.backup => VirtBackupView(
+        key: ValueKey('backup:${guest.id}'),
+        serverId: widget.serverId,
+        guest: guest,
+        caps: st.data!.capabilities,
+        onOpenGuest: _openGuest,
+        onOpenJob: _openBackupJob,
+      ),
+      VirtGuestViewKind.snapshots => VirtSnapshotsView(
+        key: ValueKey('snapshots:${guest.id}'),
+        serverId: widget.serverId,
+        guest: guest,
+        state: state,
+        caps: st.data!.capabilities,
+      ),
+      VirtGuestViewKind.console => VirtConsoleView(
+        serverId: widget.serverId,
+        guest: guest,
+        state: state,
+        detail: _detail,
+        kind: _console,
+        onStart: _startIfOffered(st, guest),
+        onRetryDetail: () => setState(() {
+          _detail = _notifier.detail(guest.id);
+        }),
+      ),
     };
   }
 
@@ -371,9 +379,8 @@ VirtGuestViewKind.overview => _buildOverview(st, guest, state),
                 Btn.text(
                   key: const ValueKey('virt:template-clone'),
                   text: libL10n.clone,
-                  onTap: () => setState(
-                    () => _view = VirtGuestViewKind.settings,
-                  ),
+                  onTap: () =>
+                      setState(() => _view = VirtGuestViewKind.settings),
                 ),
             ],
           ),
@@ -460,9 +467,8 @@ VirtGuestViewKind.overview => _buildOverview(st, guest, state),
   /// rows the Hardware view shows under each field.
   Future<void> _revertAll(VirtGuest guest, VirtHardware hw) async {
     final revertPending = ref.read(
-      virtHostProvider(widget.serverId).select(
-        (s) => s.data?.capabilities.hardwareRevertPending ?? false,
-      ),
+      virtHostProvider(widget.serverId)
+          .select((s) => s.data?.capabilities.hardwareRevertPending ?? false),
     );
     final ok = await context.showSheet<bool>(
       title: revertPending
@@ -596,9 +602,10 @@ extension on VirtGuestViewKind {
 
   IconData iconFor(VirtGuest guest) => switch (this) {
     VirtGuestViewKind.overview => Icons.monitor_heart_outlined,
-    VirtGuestViewKind.console => guest.kind == VirtGuestKind.lxc
-        ? Icons.terminal
-        : Icons.desktop_windows_outlined,
+    VirtGuestViewKind.console =>
+      guest.kind == VirtGuestKind.lxc
+          ? Icons.terminal
+          : Icons.desktop_windows_outlined,
     VirtGuestViewKind.hardware => Icons.memory,
     VirtGuestViewKind.snapshots => Icons.history,
     VirtGuestViewKind.backup => Icons.backup_outlined,
